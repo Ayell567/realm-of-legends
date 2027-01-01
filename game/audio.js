@@ -25,6 +25,11 @@
             { frequency: 587, duration: 0.22, delay: 0.28, type: "triangle", volume: 0.045 },
             { frequency: 784, duration: 0.3, delay: 0.46, type: "sine", volume: 0.04 }
         ],
+        chest: [
+            { frequency: 659, duration: 0.12, delay: 0, type: "sine", volume: 0.04 },
+            { frequency: 784, duration: 0.14, delay: 0.11, type: "sine", volume: 0.04 },
+            { frequency: 988, duration: 0.24, delay: 0.23, type: "triangle", volume: 0.045 }
+        ],
         levelUp: [
             { frequency: 523, duration: 0.13, delay: 0, type: "sine", volume: 0.04 },
             { frequency: 659, duration: 0.13, delay: 0.12, type: "sine", volume: 0.04 },

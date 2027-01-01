@@ -19,11 +19,14 @@
     const runButton = document.getElementById("battle-run");
     const soundToggle = document.getElementById("sound-toggle");
     const levelUpToast = document.getElementById("level-up-toast");
+    const treasureToast = document.getElementById("treasure-toast");
     const shopOverlay = document.getElementById("shop-overlay");
     const shopItemsElement = document.getElementById("shop-items");
     const inventoryOverlay = document.getElementById("inventory-overlay");
     const inventoryItemsElement = document.getElementById("inventory-items");
     const inventoryToggle = document.getElementById("inventory-toggle");
+    const victoryOverlay = document.getElementById("victory-overlay");
+    const continueExploring = document.getElementById("continue-exploring");
 
     if (!canvas || !gameDataElement) {
         return;
@@ -40,7 +43,8 @@
     const height = canvas.height;
     const tileSize = 40;
     const defaultVillageSpawn =
-        Number(gameData.map.id) === 1 && gameData.player.x === 120 && gameData.player.y === 120;
+        Number(gameData.map.id) === Number(gameData.maps.village) &&
+        gameData.player.x === 120 && gameData.player.y === 120;
     const initialPosition = defaultVillageSpawn
         ? { x: 400, y: 320 }
         : gameData.player;
@@ -70,7 +74,26 @@
     const merchant = { x: 150, y: 330 };
     const forestExit = { x: 30, y: 300 };
     const villageExit = { x: 770, y: 300 };
+    const forestRuinsExit = { x: 330, y: 570 };
+    const ruinsForestExit = { x: 400, y: 30 };
     const goblinSpawn = { x: 335, y: 465 };
+    const shadowKnightSpawn = { x: 400, y: 290 };
+    const treasureChest = { x: 75, y: 520 };
+    const ruinsStructures = [
+        { x: 92, y: 92, width: 92, height: 28, type: "wall" },
+        { x: 615, y: 105, width: 98, height: 28, type: "wall" },
+        { x: 92, y: 270, width: 26, height: 86, type: "wall" },
+        { x: 682, y: 270, width: 26, height: 86, type: "wall" },
+        { x: 260, y: 155, width: 48, height: 58, type: "pillar" },
+        { x: 492, y: 155, width: 48, height: 58, type: "pillar" },
+        { x: 260, y: 380, width: 48, height: 58, type: "pillar" },
+        { x: 492, y: 380, width: 48, height: 58, type: "pillar" },
+        { x: 560, y: 500, width: 95, height: 26, type: "wall" }
+    ];
+    const ruinTorches = [
+        { x: 150, y: 155 }, { x: 650, y: 170 },
+        { x: 150, y: 420 }, { x: 650, y: 435 }
+    ];
     const slimeSpawnPoints = [
         { x: 280, y: 260 },
         { x: 445, y: 390 },
@@ -86,6 +109,7 @@
     let powerStrikeCooldown = Number(gameData.activeBattle?.powerStrikeCooldown || 0);
     let slimes = [];
     let goblin = null;
+    let shadowKnight = null;
     let activeEncounter = null;
     let battleMonster = null;
     let battleActive = false;
@@ -97,8 +121,11 @@
     let dialogueOpen = false;
     let shopOpen = false;
     let inventoryOpen = false;
+    let victoryOpen = false;
+    let chestOpening = false;
     let previousTime = 0;
     let levelUpTimeout = null;
+    let treasureToastTimeout = null;
 
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
@@ -115,19 +142,27 @@
     }
 
     function initializeGoblin() {
-        goblin = currentMapId === 2 && !gameData.goblinDefeated
+        goblin = currentMapId === Number(gameData.maps.forest) && !gameData.goblinDefeated
             ? { ...gameData.goblin, ...goblinSpawn, type: "goblin" }
             : null;
     }
 
+    function initializeShadowKnight() {
+        shadowKnight = currentMapId === Number(gameData.maps.ruins) && !gameData.shadowKnightDefeated
+            ? { ...gameData.shadowKnight, ...shadowKnightSpawn, type: "shadowKnight" }
+            : null;
+    }
+
     function drawWorld(time) {
-        const inForest = currentMapId === 2;
-        context.fillStyle = inForest ? "#263e32" : "#52794a";
+        const inForest = currentMapId === Number(gameData.maps.forest);
+        const inRuins = currentMapId === Number(gameData.maps.ruins);
+        context.fillStyle = inRuins ? "#24232b" : inForest ? "#263e32" : "#52794a";
         context.fillRect(0, 0, width, height);
 
         const villageTiles = ["#5d8452", "#567d4d", "#5a814f", "#52794a"];
         const forestTiles = ["#304a37", "#35513a", "#294432", "#38543a"];
-        const tiles = inForest ? forestTiles : villageTiles;
+        const ruinsTiles = ["#38363d", "#302f36", "#3d3a42", "#343239"];
+        const tiles = inRuins ? ruinsTiles : inForest ? forestTiles : villageTiles;
 
         for (let row = 0; row < height / tileSize; row += 1) {
             for (let column = 0; column < width / tileSize; column += 1) {
@@ -136,19 +171,38 @@
                 context.fillRect(column * tileSize, row * tileSize, tileSize, tileSize);
 
                 if ((column * 7 + row * 13) % (inForest ? 3 : 4) === 0) {
-                    context.fillStyle = inForest
+                    context.fillStyle = inRuins
+                        ? "rgba(181, 160, 188, 0.1)"
+                        : inForest
                         ? "rgba(151, 177, 101, 0.15)"
                         : "rgba(207, 209, 128, 0.2)";
                     context.fillRect(column * tileSize + 8, row * tileSize + 12, 3, 3);
                     context.fillRect(column * tileSize + 27, row * tileSize + 29, 2, 2);
                 }
+                if (inRuins) {
+                    context.strokeStyle = "rgba(12, 13, 18, 0.35)";
+                    context.lineWidth = 1;
+                    context.strokeRect(column * tileSize + 1, row * tileSize + 1, tileSize - 2, tileSize - 2);
+                    context.beginPath();
+                    context.moveTo(column * tileSize + (row % 2 ? 4 : 20), row * tileSize + 1);
+                    context.lineTo(column * tileSize + (row % 2 ? 4 : 20), row * tileSize + 20);
+                    context.stroke();
+                }
             }
         }
 
-        if (inForest) {
+        if (inRuins) {
+            drawRuinsPath();
+            drawRuinsStructures();
+            ruinTorches.forEach((torch, index) => drawTorch(torch.x, torch.y, time, index));
+            drawPortal(ruinsForestExit.x, ruinsForestExit.y, "up", "Shadow Forest", time, "gold");
+            drawTreasureChest(time);
+            if (shadowKnight) drawShadowKnight(shadowKnight, time);
+        } else if (inForest) {
             drawForestPath();
             forestTrees.forEach(([x, y]) => drawTree(x, y, true));
             drawPortal(forestExit.x, forestExit.y, "left", "Emerald Village", time);
+            drawPortal(forestRuinsExit.x, forestRuinsExit.y, "down", "Dark Ruins", time, "shadow");
             slimes.forEach((slime) => drawSlime(slime, time));
             if (goblin) drawGoblin(goblin, time);
         } else {
@@ -207,6 +261,30 @@
         drawPathSpeckles(300);
     }
 
+    function drawRuinsPath() {
+        context.save();
+        context.lineCap = "square";
+        context.lineJoin = "round";
+        context.beginPath();
+        context.moveTo(400, -20);
+        context.lineTo(400, 620);
+        context.moveTo(400, 430);
+        context.bezierCurveTo(320, 485, 215, 505, 70, 520);
+        strokeDirtPath(94, 78, "#292a32", "#484650");
+        context.restore();
+
+        context.strokeStyle = "rgba(174, 164, 183, 0.14)";
+        context.lineWidth = 2;
+        for (let y = 20; y < height; y += 62) {
+            context.beginPath();
+            context.moveTo(356, y);
+            context.lineTo(372 + (y % 3) * 5, y + 18);
+            context.moveTo(426, y + 31);
+            context.lineTo(439, y + 45);
+            context.stroke();
+        }
+    }
+
     function strokeDirtPath(outerWidth, innerWidth, outerColor = "#806743", innerColor = "#b69a6a") {
         context.lineWidth = outerWidth;
         context.strokeStyle = outerColor;
@@ -228,12 +306,15 @@
     }
 
     function isOnPath(x, y) {
-        if (currentMapId === 1) {
+        if (currentMapId === Number(gameData.maps.village)) {
             return (
                 Math.abs(y - (340 + Math.sin(x / 95) * 39)) < 28 ||
                 (x > 366 && x < 432 && y > 390) ||
                 (x > 373 && x < 427 && y > 220 && y < 340)
             );
+        }
+        if (currentMapId === Number(gameData.maps.ruins)) {
+            return x > 350 && x < 450 || (x < 175 && y > 470);
         }
         return Math.abs(y - (300 + Math.sin(x / 150) * 12)) < 32 ||
             (x > 300 && x < 390 && y > 310);
@@ -417,33 +498,226 @@
         context.restore();
     }
 
-    function drawPortal(x, y, direction, destination, time) {
+    function drawPortal(x, y, direction, destination, time, palette = "gold") {
         const pulse = 0.8 + (Math.sin(time / 260) + 1) * 0.12;
+        const glow = palette === "shadow" ? "#a276d1" : "#e2cf83";
+        const bright = palette === "shadow" ? "#e1c1ff" : "#f5e3a4";
+        const base = palette === "shadow" ? "#65418b" : "#d1b36a";
         context.save();
-        context.shadowColor = "#d5c276";
+        context.shadowColor = glow;
         context.shadowBlur = 18 * pulse;
-        context.strokeStyle = "#e2cf83";
+        context.strokeStyle = glow;
         context.lineWidth = 5;
         context.beginPath();
         context.ellipse(x, y - 7, 14 * pulse, 24 * pulse, 0, 0, Math.PI * 2);
         context.stroke();
         context.shadowBlur = 0;
-        context.strokeStyle = "rgba(246, 231, 164, 0.82)";
+        context.strokeStyle = palette === "shadow"
+            ? "rgba(225, 193, 255, 0.82)"
+            : "rgba(246, 231, 164, 0.82)";
         context.lineWidth = 2;
         context.beginPath();
         context.ellipse(x, y - 7, 8, 17, 0, 0, Math.PI * 2);
         context.stroke();
-        context.fillStyle = "#d1b36a";
+        context.fillStyle = base;
         context.fillRect(x - 17, y + 17, 34, 5);
-        context.fillStyle = "#f5e3a4";
+        context.fillStyle = bright;
         context.font = "bold 15px Georgia, serif";
         context.textAlign = "center";
         context.textBaseline = "middle";
-        context.fillText(direction === "right" ? ">" : "<", x, y - 7);
+        const arrow = { right: ">", left: "<", up: "^", down: "v" }[direction] || "<";
+        context.fillText(arrow, x, y - 7);
         context.fillStyle = "#f1e5c4";
         context.font = "10px Arial, sans-serif";
-        context.textAlign = direction === "right" ? "right" : "left";
-        context.fillText(destination, direction === "right" ? x - 18 : x + 22, y + 34);
+        context.textAlign = direction === "right" ? "right" :
+            direction === "left" ? "left" : "center";
+        context.fillText(
+            destination,
+            direction === "right" ? x - 18 : direction === "left" ? x + 22 : x,
+            direction === "down" ? y - 38 : y + 34
+        );
+        context.restore();
+    }
+
+    function drawRuinsStructures() {
+        ruinsStructures.forEach((structure) => {
+            context.save();
+            context.fillStyle = "rgba(5, 6, 10, 0.42)";
+            context.fillRect(
+                structure.x + 5,
+                structure.y + structure.height - 1,
+                structure.width,
+                12
+            );
+            context.fillStyle = structure.type === "pillar" ? "#625d65" : "#514d56";
+            context.fillRect(structure.x, structure.y, structure.width, structure.height);
+            context.fillStyle = "#77717a";
+            context.fillRect(structure.x + 3, structure.y + 2, structure.width - 6, 5);
+            context.fillStyle = "rgba(18, 18, 24, 0.55)";
+            context.fillRect(
+                structure.x + structure.width * 0.38,
+                structure.y + 8,
+                2,
+                structure.height - 9
+            );
+            if (structure.type === "wall") {
+                context.fillRect(
+                    structure.x + structure.width * 0.72,
+                    structure.y + 12,
+                    2,
+                    structure.height - 12
+                );
+                context.fillStyle = "#302e35";
+                context.fillRect(structure.x + structure.width - 18, structure.y - 4, 18, 7);
+            } else {
+                context.fillStyle = "#817a83";
+                context.fillRect(structure.x - 4, structure.y - 3, structure.width + 8, 7);
+                context.fillStyle = "#39363e";
+                context.fillRect(structure.x + 7, structure.y + 13, structure.width - 14, 3);
+            }
+            context.restore();
+        });
+    }
+
+    function drawTorch(x, y, time, index) {
+        const flicker = Math.sin(time / 90 + index * 1.8);
+        context.save();
+        context.shadowColor = "#ff8c48";
+        context.shadowBlur = 20 + flicker * 5;
+        context.fillStyle = "rgba(240, 125, 62, 0.14)";
+        context.beginPath();
+        context.arc(x, y - 8, 30 + flicker * 2, 0, Math.PI * 2);
+        context.fill();
+        context.shadowBlur = 0;
+        context.fillStyle = "#61503d";
+        context.fillRect(x - 3, y - 8, 6, 21);
+        context.fillStyle = "#ff873f";
+        context.beginPath();
+        context.moveTo(x, y - 27 - Math.abs(flicker) * 3);
+        context.quadraticCurveTo(x + 12, y - 15, x, y - 8);
+        context.quadraticCurveTo(x - 10, y - 17, x, y - 27 - Math.abs(flicker) * 3);
+        context.fill();
+        context.fillStyle = "#ffe093";
+        context.beginPath();
+        context.ellipse(x, y - 15, 3, 7, 0, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+    }
+
+    function drawTreasureChest(time) {
+        const opened = Boolean(gameData.treasureChestOpened);
+        const glow = opened ? 0 : 0.65 + (Math.sin(time / 300) + 1) * 0.2;
+        context.save();
+        context.fillStyle = "rgba(6, 5, 10, 0.58)";
+        context.beginPath();
+        context.ellipse(treasureChest.x, treasureChest.y + 8, 27, 10, 0, 0, Math.PI * 2);
+        context.fill();
+        if (!opened) {
+            context.shadowColor = "#f4c95f";
+            context.shadowBlur = 16 * glow;
+        }
+        context.fillStyle = opened ? "#654a2c" : "#8d5b25";
+        context.fillRect(treasureChest.x - 20, treasureChest.y - 9, 40, 21);
+        context.fillStyle = opened ? "#352c27" : "#bd812e";
+        context.beginPath();
+        if (opened) {
+            context.moveTo(treasureChest.x - 20, treasureChest.y - 9);
+            context.lineTo(treasureChest.x - 17, treasureChest.y - 25);
+            context.lineTo(treasureChest.x + 20, treasureChest.y - 25);
+            context.lineTo(treasureChest.x + 20, treasureChest.y - 9);
+        } else {
+            context.moveTo(treasureChest.x - 20, treasureChest.y - 9);
+            context.quadraticCurveTo(treasureChest.x - 18, treasureChest.y - 25, treasureChest.x, treasureChest.y - 25);
+            context.quadraticCurveTo(treasureChest.x + 18, treasureChest.y - 25, treasureChest.x + 20, treasureChest.y - 9);
+        }
+        context.closePath();
+        context.fill();
+        context.shadowBlur = 0;
+        context.strokeStyle = "#f0c95e";
+        context.lineWidth = 3;
+        context.strokeRect(treasureChest.x - 20, treasureChest.y - 9, 40, 21);
+        context.fillStyle = "#f5d477";
+        context.fillRect(treasureChest.x - 3, treasureChest.y - 6, 6, 11);
+        if (opened) {
+            context.fillStyle = "#f4d57d";
+            context.font = "bold 9px Arial, sans-serif";
+            context.textAlign = "center";
+            context.fillText("OPEN", treasureChest.x, treasureChest.y + 28);
+        } else {
+            context.fillStyle = "#f1e5c4";
+            context.font = "10px Arial, sans-serif";
+            context.textAlign = "center";
+            context.fillText("Treasure Chest", treasureChest.x, treasureChest.y - 32);
+        }
+        context.restore();
+    }
+
+    function drawShadowKnight(enemy, time) {
+        const pulse = 0.78 + (Math.sin(time / 210) + 1) * 0.12;
+        const x = enemy.x;
+        const y = enemy.y;
+        context.save();
+        context.fillStyle = "rgba(6, 4, 11, 0.68)";
+        context.beginPath();
+        context.ellipse(x, y + 18, 30, 11, 0, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "rgba(157, 59, 142, 0.48)";
+        context.lineWidth = 4;
+        context.beginPath();
+        context.ellipse(x, y - 2, 31 * pulse, 40 * pulse, 0, 0, Math.PI * 2);
+        context.stroke();
+        context.fillStyle = "#271b2e";
+        context.beginPath();
+        context.moveTo(x - 23, y + 16);
+        context.lineTo(x - 20, y - 15);
+        context.lineTo(x - 13, y - 31);
+        context.lineTo(x + 14, y - 31);
+        context.lineTo(x + 22, y - 12);
+        context.lineTo(x + 26, y + 16);
+        context.closePath();
+        context.fill();
+        context.fillStyle = "#57515f";
+        context.beginPath();
+        context.moveTo(x - 16, y + 12);
+        context.lineTo(x - 13, y - 18);
+        context.lineTo(x, y - 25);
+        context.lineTo(x + 15, y - 17);
+        context.lineTo(x + 17, y + 12);
+        context.closePath();
+        context.fill();
+        context.fillStyle = "#17151b";
+        context.beginPath();
+        context.moveTo(x - 12, y - 19);
+        context.lineTo(x - 9, y - 38);
+        context.lineTo(x, y - 46);
+        context.lineTo(x + 10, y - 38);
+        context.lineTo(x + 13, y - 19);
+        context.closePath();
+        context.fill();
+        context.fillStyle = "#fa4f69";
+        context.shadowColor = "#de315f";
+        context.shadowBlur = 11;
+        context.fillRect(x - 8, y - 32, 5, 3);
+        context.fillRect(x + 3, y - 32, 5, 3);
+        context.shadowBlur = 0;
+        context.fillStyle = "#a04556";
+        context.fillRect(x - 4, y - 10, 8, 27);
+        context.strokeStyle = "#9d7ba8";
+        context.lineWidth = 5;
+        context.beginPath();
+        context.moveTo(x + 22, y - 10);
+        context.lineTo(x + 35, y + 20);
+        context.stroke();
+        context.strokeStyle = "#d7d1de";
+        context.lineWidth = 3;
+        context.beginPath();
+        context.moveTo(x + 35, y + 20);
+        context.lineTo(x + 44, y + 42);
+        context.stroke();
+        context.fillStyle = "#f4d7e8";
+        context.font = "bold 11px Arial, sans-serif";
+        context.textAlign = "center";
+        context.fillText("Shadow Knight", x, y - 57);
         context.restore();
     }
 
@@ -544,7 +818,7 @@
             return true;
         }
 
-        const obstacles = currentMapId === 1
+        const obstacles = currentMapId === Number(gameData.maps.village)
             ? [
                 { x: pond.x + 7, y: pond.y + 7, width: pond.width - 14, height: pond.height - 14 },
                 { x: house.x - 8, y: house.y, width: house.width + 16, height: house.height + 8 },
@@ -552,16 +826,21 @@
                     x: treeX - 5, y: treeY + 1, width: 10, height: 29
                 }))
             ]
-            : forestTrees.map(([treeX, treeY]) => ({
-                x: treeX - 5, y: treeY + 1, width: 10, height: 29
-            }));
+            : currentMapId === Number(gameData.maps.ruins)
+                ? [
+                    ...ruinsStructures,
+                    { x: treasureChest.x - 20, y: treasureChest.y - 9, width: 40, height: 21 }
+                ]
+                : forestTrees.map(([treeX, treeY]) => ({
+                    x: treeX - 5, y: treeY + 1, width: 10, height: 29
+                }));
 
         if (obstacles.some((rect) => circleIntersectsRect(x, y, playerRadius, rect))) {
             return true;
         }
 
         if (
-            currentMapId === 1 &&
+            currentMapId === Number(gameData.maps.village) &&
             (
                 Math.hypot(x - elder.x, y - elder.y) < playerRadius + 11 ||
                 Math.hypot(x - merchant.x, y - merchant.y) < playerRadius + 13
@@ -582,25 +861,51 @@
     }
 
     function isNearElder() {
-        return currentMapId === 1 && Math.hypot(player.x - elder.x, player.y - elder.y) <= 64;
+        return currentMapId === Number(gameData.maps.village) &&
+            Math.hypot(player.x - elder.x, player.y - elder.y) <= 64;
     }
 
     function isNearMerchant() {
-        return currentMapId === 1 && Math.hypot(player.x - merchant.x, player.y - merchant.y) <= 64;
+        return currentMapId === Number(gameData.maps.village) &&
+            Math.hypot(player.x - merchant.x, player.y - merchant.y) <= 64;
     }
 
     function inVillageExitZone() {
-        return currentMapId === 1 &&
+        return currentMapId === Number(gameData.maps.village) &&
             player.x >= 748 &&
             player.y >= 260 &&
             player.y <= 340;
     }
 
     function inForestExitZone() {
-        return currentMapId === 2 &&
+        return currentMapId === Number(gameData.maps.forest) &&
             player.x <= 52 &&
             player.y >= 260 &&
             player.y <= 340;
+    }
+
+    function inForestRuinsExitZone() {
+        return currentMapId === Number(gameData.maps.forest) &&
+            player.x >= 292 &&
+            player.x <= 368 &&
+            player.y >= 548;
+    }
+
+    function inRuinsForestExitZone() {
+        return currentMapId === Number(gameData.maps.ruins) &&
+            player.x >= 365 &&
+            player.x <= 435 &&
+            player.y <= 52;
+    }
+
+    function isNearTreasureChest() {
+        return currentMapId === Number(gameData.maps.ruins) &&
+            Math.hypot(player.x - treasureChest.x, player.y - treasureChest.y) <= 58;
+    }
+
+    function isNearShadowKnight() {
+        return Boolean(shadowKnight) &&
+            Math.hypot(player.x - shadowKnight.x, player.y - shadowKnight.y) <= 58;
     }
 
     function setDialogueOpen(isOpen) {
@@ -612,7 +917,10 @@
 
     function updateInteractionPrompt() {
         if (!interactionPrompt) return;
-        if (battleActive || battleStarting || transitioning || dialogueOpen || shopOpen || inventoryOpen) {
+        if (
+            battleActive || battleStarting || transitioning || dialogueOpen ||
+            shopOpen || inventoryOpen || victoryOpen || chestOpening
+        ) {
             interactionPrompt.hidden = true;
             return;
         }
@@ -623,11 +931,23 @@
         } else if (isNearElder()) {
             interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to talk to the Village Elder</span>";
             interactionPrompt.hidden = false;
+        } else if (isNearTreasureChest() && !gameData.treasureChestOpened) {
+            interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to open the Treasure Chest</span>";
+            interactionPrompt.hidden = false;
+        } else if (isNearShadowKnight()) {
+            interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to challenge the Shadow Knight</span>";
+            interactionPrompt.hidden = false;
         } else if (inVillageExitZone()) {
             interactionPrompt.textContent = "Walk through the portal to enter Shadow Forest";
             interactionPrompt.hidden = false;
         } else if (inForestExitZone()) {
             interactionPrompt.textContent = "Walk through the portal to return to Emerald Village";
+            interactionPrompt.hidden = false;
+        } else if (inForestRuinsExitZone()) {
+            interactionPrompt.textContent = "Walk through the dark portal to enter Dark Ruins";
+            interactionPrompt.hidden = false;
+        } else if (inRuinsForestExitZone()) {
+            interactionPrompt.textContent = "Walk through the portal to return to Shadow Forest";
             interactionPrompt.hidden = false;
         } else {
             interactionPrompt.hidden = true;
@@ -679,7 +999,10 @@
     }
 
     function update(deltaTime) {
-        if (dialogueOpen || shopOpen || inventoryOpen || battleActive || battleStarting || transitioning) {
+        if (
+            dialogueOpen || shopOpen || inventoryOpen || battleActive ||
+            battleStarting || transitioning || victoryOpen || chestOpening
+        ) {
             player.moving = false;
             return;
         }
@@ -748,6 +1071,65 @@
             levelUpToast.classList.remove("is-visible");
             levelUpToast.hidden = true;
         }, 2600);
+    }
+
+    function showTreasureToast(message) {
+        if (!treasureToast) return;
+        window.clearTimeout(treasureToastTimeout);
+        treasureToast.textContent = message;
+        treasureToast.hidden = false;
+        treasureToast.classList.remove("is-visible");
+        void treasureToast.offsetWidth;
+        treasureToast.classList.add("is-visible");
+        treasureToastTimeout = window.setTimeout(() => {
+            treasureToast.classList.remove("is-visible");
+            treasureToast.hidden = true;
+        }, 3300);
+    }
+
+    function showVictoryScreen(stats) {
+        if (!victoryOverlay || !stats) return;
+        const level = document.getElementById("final-level");
+        const gold = document.getElementById("final-gold");
+        const monsters = document.getElementById("final-monsters");
+        if (level) level.textContent = String(stats.level);
+        if (gold) gold.textContent = String(stats.gold);
+        if (monsters) monsters.textContent = String(stats.monstersDefeated);
+        victoryOpen = true;
+        keys.clear();
+        victoryOverlay.hidden = false;
+    }
+
+    function closeVictoryScreen() {
+        victoryOpen = false;
+        if (victoryOverlay) victoryOverlay.hidden = true;
+    }
+
+    async function openTreasureChest() {
+        if (chestOpening || gameData.treasureChestOpened || !isNearTreasureChest()) return;
+        chestOpening = true;
+        keys.clear();
+        showGameStatus("");
+        try {
+            const result = await postGameAction({
+                action: "open_treasure",
+                x: Math.round(player.x),
+                y: Math.round(player.y)
+            });
+            gameData.treasureChestOpened = true;
+            if (result.player) updateHud(result.player);
+            if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
+            if (result.alreadyOpened) {
+                showGameStatus(result.message);
+            } else {
+                if (audio) audio.play("chest");
+                showTreasureToast(result.message);
+            }
+        } catch (error) {
+            showGameStatus(error.message);
+        } finally {
+            chestOpening = false;
+        }
     }
 
     function showFloatingFeedback(elementId, text) {
@@ -935,7 +1317,7 @@
     }
 
     function openShop() {
-        if (battleActive || battleStarting || transitioning) return;
+        if (battleActive || battleStarting || transitioning || victoryOpen || chestOpening) return;
         setDialogueOpen(false);
         closeInventory();
         shopOpen = true;
@@ -950,7 +1332,7 @@
     }
 
     function openInventory() {
-        if (battleActive || battleStarting || transitioning) return;
+        if (battleActive || battleStarting || transitioning || victoryOpen || chestOpening) return;
         setDialogueOpen(false);
         closeShop();
         inventoryOpen = true;
@@ -1007,7 +1389,10 @@
     }
 
     async function transitionToMap(targetMapId) {
-        if (transitioning || battleActive || battleStarting || dialogueOpen || shopOpen || inventoryOpen) return;
+        if (
+            transitioning || battleActive || battleStarting || dialogueOpen ||
+            shopOpen || inventoryOpen || victoryOpen || chestOpening
+        ) return;
         transitioning = true;
         keys.clear();
         showGameStatus("Traveling between maps...");
@@ -1028,12 +1413,18 @@
             setDialogueOpen(false);
             closeShop();
             closeInventory();
-            if (currentMapId === 2) {
+            if (currentMapId === Number(gameData.maps.forest)) {
                 initializeSlimes();
                 initializeGoblin();
+                shadowKnight = null;
+            } else if (currentMapId === Number(gameData.maps.ruins)) {
+                slimes = [];
+                goblin = null;
+                initializeShadowKnight();
             } else {
                 slimes = [];
                 goblin = null;
+                shadowKnight = null;
             }
             updateMapHeader();
             showGameStatus(`You arrived at ${currentMapName}.`);
@@ -1045,22 +1436,31 @@
     }
 
     function checkMapExit() {
-        if (dialogueOpen || shopOpen || inventoryOpen || battleActive || battleStarting) return;
+        if (
+            dialogueOpen || shopOpen || inventoryOpen || battleActive ||
+            battleStarting || victoryOpen || chestOpening
+        ) return;
         if (inVillageExitZone()) {
-            transitionToMap(2);
+            transitionToMap(Number(gameData.maps.forest));
         } else if (inForestExitZone()) {
-            transitionToMap(1);
+            transitionToMap(Number(gameData.maps.village));
+        } else if (inForestRuinsExitZone()) {
+            transitionToMap(Number(gameData.maps.ruins));
+        } else if (inRuinsForestExitZone()) {
+            transitionToMap(Number(gameData.maps.forest));
         }
     }
 
     function encounterKey(encounter) {
-        return encounter.type === "goblin" ? "goblin" : `slime:${encounter.id}`;
+        if (encounter.type === "goblin") return "goblin";
+        if (encounter.type === "shadowKnight") return "shadowKnight";
+        return `slime:${encounter.id}`;
     }
 
     async function startBattle(encounter) {
         if (
             battleStarting || battleActive || transitioning ||
-            dialogueOpen || shopOpen || inventoryOpen
+            dialogueOpen || shopOpen || inventoryOpen || victoryOpen || chestOpening
         ) return;
         battleStarting = true;
         keys.clear();
@@ -1069,12 +1469,18 @@
         try {
             const payload = {
                 action: "start_battle",
-                monster_id: encounter.monsterId
+                monster_id: encounter.monsterId,
+                x: Math.round(player.x),
+                y: Math.round(player.y)
             };
             if (encounter.type === "slime") payload.slime_index = encounter.id;
             const result = await postGameAction(payload);
             activeEncounter = encounter;
-            const monsterData = encounter.type === "goblin" ? gameData.goblin : gameData.monster;
+            const monsterData = encounter.type === "goblin"
+                ? gameData.goblin
+                : encounter.type === "shadowKnight"
+                    ? gameData.shadowKnight
+                    : gameData.monster;
             battleMonster = {
                 ...monsterData,
                 ...result.monster
@@ -1145,7 +1551,11 @@
     function beginBattleScreen(encounter, monsterHp) {
         if (!encounter) return;
         activeEncounter = encounter;
-        const monsterData = encounter.type === "goblin" ? gameData.goblin : gameData.monster;
+        const monsterData = encounter.type === "goblin"
+            ? gameData.goblin
+            : encounter.type === "shadowKnight"
+                ? gameData.shadowKnight
+                : gameData.monster;
         battleMonster = {
             ...monsterData,
             hp: Number(monsterHp),
@@ -1204,6 +1614,14 @@
                 } else if (activeEncounter && activeEncounter.type === "goblin") {
                     gameData.goblinDefeated = true;
                     goblin = null;
+                } else if (activeEncounter && activeEncounter.type === "shadowKnight") {
+                    gameData.shadowKnightDefeated = true;
+                    shadowKnight = null;
+                }
+                if (result.finalBoss && result.victoryStats) {
+                    closeBattle();
+                    showVictoryScreen(result.victoryStats);
+                    return;
                 }
                 battleFinished = true;
                 if (runButton) runButton.textContent = "Continue";
@@ -1270,8 +1688,9 @@
 
     function checkMonsterEncounter() {
         if (
-            currentMapId !== 2 || battleActive || battleStarting || transitioning ||
-            dialogueOpen || shopOpen || inventoryOpen
+            currentMapId !== Number(gameData.maps.forest) ||
+            battleActive || battleStarting || transitioning ||
+            dialogueOpen || shopOpen || inventoryOpen || chestOpening || victoryOpen
         ) return;
 
         if (blockedEncounterKey !== null) {
@@ -1323,7 +1742,7 @@
         const key = event.key.toLowerCase();
         if (key === "e") {
             event.preventDefault();
-            if (battleActive || battleStarting || transitioning) return;
+            if (battleActive || battleStarting || transitioning || victoryOpen || chestOpening) return;
             if (shopOpen) {
                 closeShop();
             } else if (dialogueOpen) {
@@ -1334,13 +1753,24 @@
                 openShop();
             } else if (isNearElder()) {
                 setDialogueOpen(true);
+            } else if (isNearTreasureChest() && !gameData.treasureChestOpened) {
+                openTreasureChest();
+            } else if (isNearShadowKnight()) {
+                startBattle({
+                    ...shadowKnight,
+                    type: "shadowKnight",
+                    monsterId: Number(gameData.shadowKnight.id)
+                });
             }
             return;
         }
 
         if (key === "i") {
             event.preventDefault();
-            if (battleActive || battleStarting || transitioning || dialogueOpen) return;
+            if (
+                battleActive || battleStarting || transitioning || dialogueOpen ||
+                victoryOpen || chestOpening
+            ) return;
             if (inventoryOpen) closeInventory();
             else openInventory();
             return;
@@ -1355,7 +1785,10 @@
 
         if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
             event.preventDefault();
-            if (!dialogueOpen && !shopOpen && !inventoryOpen && !battleActive && !battleStarting && !transitioning) {
+            if (
+                !dialogueOpen && !shopOpen && !inventoryOpen && !battleActive &&
+                !battleStarting && !transitioning && !victoryOpen && !chestOpening
+            ) {
                 keys.add(key);
             }
         }
@@ -1373,6 +1806,9 @@
             if (inventoryOpen) closeInventory();
             else openInventory();
         });
+    }
+    if (continueExploring) {
+        continueExploring.addEventListener("click", closeVictoryScreen);
     }
     if (soundToggle && audio) {
         soundToggle.addEventListener("click", () => {
@@ -1411,16 +1847,20 @@
     updateMapHeader();
     updateHud(currentPlayer);
     updateQuestUI(questState);
-    if (currentMapId === 2) {
+    if (currentMapId === Number(gameData.maps.forest)) {
         initializeSlimes();
         initializeGoblin();
-        if (gameData.activeBattle) {
-            const monsterId = Number(gameData.activeBattle.monsterId);
-            const resumedEncounter = monsterId === Number(gameData.goblin.id)
-                ? goblin
+    } else if (currentMapId === Number(gameData.maps.ruins)) {
+        initializeShadowKnight();
+    }
+    if (gameData.activeBattle) {
+        const monsterId = Number(gameData.activeBattle.monsterId);
+        const resumedEncounter = monsterId === Number(gameData.goblin.id)
+            ? goblin
+            : monsterId === Number(gameData.shadowKnight.id)
+                ? shadowKnight
                 : slimes.find((slime) => slime.id === Number(gameData.activeBattle.slimeIndex));
-            beginBattleScreen(resumedEncounter, gameData.activeBattle.monsterHp);
-        }
+        beginBattleScreen(resumedEncounter, gameData.activeBattle.monsterHp);
     }
 
     window.requestAnimationFrame(frame);

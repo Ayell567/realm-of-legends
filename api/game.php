@@ -75,6 +75,15 @@ function gameLoadQuest(PDO $pdo): ?array
     return $quest ?: null;
 }
 
+function gameMapIdByName(PDO $pdo, string $mapName): ?int
+{
+    $statement = $pdo->prepare('SELECT id FROM maps WHERE name = :map_name LIMIT 1');
+    $statement->execute(['map_name' => $mapName]);
+    $mapId = $statement->fetchColumn();
+
+    return $mapId === false ? null : (int) $mapId;
+}
+
 function gameLoadPlayerQuest(PDO $pdo, int $characterId, int $questId, bool $forUpdate = false): ?array
 {
     $sql = 'SELECT id, progress, status
@@ -232,7 +241,7 @@ $action = $input['action'] ?? '';
 if (!in_array(
     $action,
     [
-        'travel', 'start_battle', 'attack', 'power_strike', 'use_potion', 'run',
+        'travel', 'open_treasure', 'start_battle', 'attack', 'power_strike', 'use_potion', 'run',
         'buy_item', 'equip_item', 'use_inventory_item',
     ],
     true
@@ -256,26 +265,56 @@ try {
         $x = isset($input['x']) && is_numeric($input['x']) ? (float) $input['x'] : -1;
         $y = isset($input['y']) && is_numeric($input['y']) ? (float) $input['y'] : -1;
         $currentMapId = (int) $player['current_map_id'];
+        $villageMapId = gameMapIdByName($pdo, 'Emerald Village');
+        $forestMapId = gameMapIdByName($pdo, 'Shadow Forest');
+        $ruinsMapId = gameMapIdByName($pdo, 'Dark Ruins');
+        if ($villageMapId === null || $forestMapId === null || $ruinsMapId === null) {
+            gameAbort($pdo, 500, 'Map data is missing. Import database/phase9.sql, then reload the game.');
+        }
+
         $validExit = (
-            $currentMapId === 1 &&
-            $targetMapId === 2 &&
+            $currentMapId === $villageMapId &&
+            $targetMapId === $forestMapId &&
             $x >= 748 &&
             $y >= 260 &&
             $y <= 340
         ) || (
-            $currentMapId === 2 &&
-            $targetMapId === 1 &&
+            $currentMapId === $forestMapId &&
+            $targetMapId === $villageMapId &&
             $x <= 52 &&
             $y >= 260 &&
             $y <= 340
+        ) || (
+            $currentMapId === $forestMapId &&
+            $targetMapId === $ruinsMapId &&
+            $x >= 292 &&
+            $x <= 368 &&
+            $y >= 548
+        ) || (
+            $currentMapId === $ruinsMapId &&
+            $targetMapId === $forestMapId &&
+            $x >= 365 &&
+            $x <= 435 &&
+            $y <= 52
         );
 
         if (!$validExit) {
             gameAbort($pdo, 400, 'Move to the marked exit to travel between maps.');
         }
 
-        $spawnX = $targetMapId === 2 ? 70 : 730;
-        $spawnY = 300;
+        if ($targetMapId === $villageMapId) {
+            $spawnX = 730;
+            $spawnY = 300;
+        } elseif ($targetMapId === $forestMapId && $currentMapId === $villageMapId) {
+            $spawnX = 70;
+            $spawnY = 300;
+        } elseif ($targetMapId === $forestMapId) {
+            $spawnX = 330;
+            $spawnY = 535;
+        } else {
+            $spawnX = 400;
+            $spawnY = 540;
+        }
         $update = $pdo->prepare(
             'UPDATE player_progress
              SET current_map_id = :target_map_id, pos_x = :spawn_x, pos_y = :spawn_y
@@ -309,6 +348,110 @@ try {
                 'x' => $spawnX,
                 'y' => $spawnY,
             ],
+        ]);
+    }
+
+    if ($action === 'open_treasure') {
+        if (!empty($_SESSION['active_battle'])) {
+            gameAbort($pdo, 409, 'Finish the current battle before opening the Treasure Chest.');
+        }
+        $ruinsMapId = gameMapIdByName($pdo, 'Dark Ruins');
+        if ($ruinsMapId === null) {
+            gameAbort($pdo, 500, 'The Dark Ruins map is missing. Import database/phase9.sql, then reload the game.');
+        }
+        if ((int) $player['current_map_id'] !== $ruinsMapId) {
+            gameAbort($pdo, 403, 'The treasure chest can only be opened in Dark Ruins.');
+        }
+
+        $x = isset($input['x']) && is_numeric($input['x']) ? (float) $input['x'] : -1;
+        $y = isset($input['y']) && is_numeric($input['y']) ? (float) $input['y'] : -1;
+        if (hypot($x - 75, $y - 520) > 64) {
+            gameAbort($pdo, 400, 'Move closer to the Treasure Chest first.');
+        }
+
+        $openedCheck = $pdo->prepare(
+            'SELECT id FROM player_treasures
+             WHERE character_id = :character_id AND treasure_key = :treasure_key
+             LIMIT 1'
+        );
+        $openedCheck->execute([
+            'character_id' => $player['character_id'],
+            'treasure_key' => 'dark_ruins_chest',
+        ]);
+        if ($openedCheck->fetchColumn()) {
+            $pdo->commit();
+            gameRespond(200, [
+                'ok' => true,
+                'alreadyOpened' => true,
+                'message' => 'The Treasure Chest has already been opened.',
+            ]);
+        }
+
+        $potionItem = $pdo->prepare(
+            'SELECT id FROM items WHERE name = :item_name AND type = :item_type LIMIT 1'
+        );
+        $potionItem->execute([
+            'item_name' => 'Health Potion',
+            'item_type' => 'potion',
+        ]);
+        $potionItemId = $potionItem->fetchColumn();
+        if (!$potionItemId) {
+            gameAbort($pdo, 500, 'Health Potion item data is missing.');
+        }
+
+        $claim = $pdo->prepare(
+            'INSERT INTO player_treasures (character_id, treasure_key)
+             VALUES (:character_id, :treasure_key)'
+        );
+        $claim->execute([
+            'character_id' => $player['character_id'],
+            'treasure_key' => 'dark_ruins_chest',
+        ]);
+
+        $ownedPotion = $pdo->prepare(
+            'SELECT id, quantity FROM inventory
+             WHERE character_id = :character_id AND item_id = :item_id
+             ORDER BY id LIMIT 1 FOR UPDATE'
+        );
+        $ownedPotion->execute([
+            'character_id' => $player['character_id'],
+            'item_id' => $potionItemId,
+        ]);
+        $potionRow = $ownedPotion->fetch();
+        if ($potionRow) {
+            $addPotions = $pdo->prepare(
+                'UPDATE inventory SET quantity = :quantity WHERE id = :inventory_id'
+            );
+            $addPotions->execute([
+                'quantity' => (int) $potionRow['quantity'] + 2,
+                'inventory_id' => $potionRow['id'],
+            ]);
+        } else {
+            $addPotions = $pdo->prepare(
+                'INSERT INTO inventory (character_id, item_id, quantity, is_equipped)
+                 VALUES (:character_id, :item_id, 2, 0)'
+            );
+            $addPotions->execute([
+                'character_id' => $player['character_id'],
+                'item_id' => $potionItemId,
+            ]);
+        }
+
+        $addGold = $pdo->prepare('UPDATE characters SET gold = gold + :gold WHERE id = :character_id');
+        $addGold->execute([
+            'gold' => 50,
+            'character_id' => $player['character_id'],
+        ]);
+        $updatedPlayer = gameLoadPlayer($pdo, (int) $_SESSION['user_id']);
+        $potions = gameLoadPotions($pdo, (int) $player['character_id']);
+        $inventory = gameLoadInventory($pdo, (int) $player['character_id']);
+        $pdo->commit();
+        gameRespond(200, [
+            'ok' => true,
+            'alreadyOpened' => false,
+            'message' => 'Treasure claimed: +50 Gold and +2 Health Potions.',
+            'player' => gamePlayerState($updatedPlayer, $potions['quantity']),
+            'inventory' => $inventory,
         ]);
     }
 
@@ -536,8 +679,12 @@ try {
     }
 
     if ($action === 'start_battle') {
-        if ((int) $player['current_map_id'] !== 2) {
-            gameAbort($pdo, 409, 'Monsters can only be fought in Shadow Forest.');
+        $ruinsMapId = gameMapIdByName($pdo, 'Dark Ruins');
+        if (
+            (int) $player['current_map_id'] !== 2 &&
+            ($ruinsMapId === null || (int) $player['current_map_id'] !== $ruinsMapId)
+        ) {
+            gameAbort($pdo, 409, 'There are no monsters to fight in this location.');
         }
 
         $monsterId = filter_var($input['monster_id'] ?? $quest['monster_id'], FILTER_VALIDATE_INT);
@@ -551,14 +698,24 @@ try {
         );
         $monsterStatement->execute([
             'monster_id' => $monsterId,
-            'map_id' => 2,
+            'map_id' => $player['current_map_id'],
         ]);
         $monster = $monsterStatement->fetch();
-        if (!$monster || !in_array((int) $monster['id'], [(int) $quest['monster_id'], 2], true)) {
-            gameAbort($pdo, 404, 'That monster is not available in Shadow Forest.');
+        if (!$monster) {
+            gameAbort($pdo, 404, 'That monster is not available in this location.');
         }
 
-        $isSlime = (int) $monster['id'] === (int) $quest['monster_id'];
+        $isSlime = (int) $player['current_map_id'] === 2
+            && (int) $monster['id'] === (int) $quest['monster_id'];
+        $isGoblin = (int) $player['current_map_id'] === 2
+            && $monster['name'] === 'Wild Goblin';
+        $isShadowKnight = $ruinsMapId !== null
+            && (int) $player['current_map_id'] === $ruinsMapId
+            && $monster['name'] === 'Shadow Knight';
+        if (!$isSlime && !$isGoblin && !$isShadowKnight) {
+            gameAbort($pdo, 404, 'That monster is not available in this location.');
+        }
+
         if ($isSlime) {
             if (
                 $playerQuest['status'] !== 'active' ||
@@ -576,9 +733,6 @@ try {
                 gameAbort($pdo, 400, 'Invalid Forest Slime encounter.');
             }
         } else {
-            if ($monster['name'] !== 'Wild Goblin') {
-                gameAbort($pdo, 404, 'That monster is not available in Shadow Forest.');
-            }
             $slimeIndex = -1;
             $victoryCheck = $pdo->prepare(
                 'SELECT 1 FROM battle_logs
@@ -591,7 +745,14 @@ try {
                 'result' => 'victory',
             ]);
             if ($victoryCheck->fetch()) {
-                gameAbort($pdo, 409, 'The Wild Goblin has already been defeated.');
+                gameAbort($pdo, 409, 'The ' . $monster['name'] . ' has already been defeated.');
+            }
+            if ($isShadowKnight) {
+                $x = isset($input['x']) && is_numeric($input['x']) ? (float) $input['x'] : -1;
+                $y = isset($input['y']) && is_numeric($input['y']) ? (float) $input['y'] : -1;
+                if (hypot($x - 400, $y - 290) > 58) {
+                    gameAbort($pdo, 400, 'Move closer to the Shadow Knight to challenge it.');
+                }
             }
         }
 
@@ -615,6 +776,7 @@ try {
         $potions = gameLoadPotions($pdo, (int) $player['character_id']);
         $battle = $activeBattle ?: [
             'character_id' => (int) $player['character_id'],
+            'map_id' => (int) $player['current_map_id'],
             'slime_index' => $slimeIndex,
             'monster_id' => (int) $monster['id'],
             'monster_name' => $monster['name'],
@@ -646,16 +808,22 @@ try {
     }
 
     $battle = $_SESSION['active_battle'] ?? null;
+    $ruinsMapId = gameMapIdByName($pdo, 'Dark Ruins');
     if (
         !is_array($battle) ||
         (int) ($battle['character_id'] ?? 0) !== (int) $player['character_id'] ||
-        (int) $player['current_map_id'] !== 2
+        (int) $player['current_map_id'] !== (int) ($battle['map_id'] ?? 2)
     ) {
         gameAbort($pdo, 409, 'There is no active battle.');
     }
     $battleMonsterId = (int) ($battle['monster_id'] ?? $quest['monster_id']);
-    $isSlimeBattle = $battleMonsterId === (int) $quest['monster_id'];
-    if (!$isSlimeBattle && $battleMonsterId !== 2) {
+    $battleMapId = (int) ($battle['map_id'] ?? 2);
+    $isSlimeBattle = $battleMapId === 2 && $battleMonsterId === (int) $quest['monster_id'];
+    $isGoblinBattle = $battleMapId === 2 && ($battle['monster_name'] ?? '') === 'Wild Goblin';
+    $isShadowKnightBattle = $ruinsMapId !== null &&
+        $battleMapId === $ruinsMapId &&
+        ($battle['monster_name'] ?? '') === 'Shadow Knight';
+    if (!$isSlimeBattle && !$isGoblinBattle && !$isShadowKnightBattle) {
         gameAbort($pdo, 409, 'The active battle is invalid.');
     }
     $powerStrikeCooldown = max(0, (int) ($battle['power_strike_cooldown'] ?? 0));
@@ -681,7 +849,7 @@ try {
         gameRespond(200, [
             'ok' => true,
             'result' => 'run',
-            'message' => 'You escaped safely. ' . $battle['monster_name'] . ' is still in the forest.',
+            'message' => 'You escaped safely. ' . $battle['monster_name'] . ' remains nearby.',
             'player' => gamePlayerState($player, $potions['quantity']),
             'inventory' => $inventory,
             'quest' => gamePlayerQuestState($playerQuest, $quest),
@@ -832,6 +1000,22 @@ try {
             $updatedPlayer = gameLoadPlayer($pdo, (int) $_SESSION['user_id']);
             $updatedPotions = gameLoadPotions($pdo, (int) $player['character_id']);
             $updatedInventory = gameLoadInventory($pdo, (int) $player['character_id']);
+            $victoryStats = null;
+            if ($isShadowKnightBattle) {
+                $defeatedCount = $pdo->prepare(
+                    'SELECT COUNT(*) FROM battle_logs
+                     WHERE character_id = :character_id AND result = :result'
+                );
+                $defeatedCount->execute([
+                    'character_id' => $player['character_id'],
+                    'result' => 'victory',
+                ]);
+                $victoryStats = [
+                    'level' => (int) $updatedPlayer['level'],
+                    'gold' => (int) $updatedPlayer['gold'],
+                    'monstersDefeated' => (int) $defeatedCount->fetchColumn(),
+                ];
+            }
             $pdo->commit();
             unset($_SESSION['active_battle']);
 
@@ -858,6 +1042,8 @@ try {
                 'healing' => 0,
                 'powerStrikeCooldown' => (int) $battle['power_strike_cooldown'],
                 'leveled_up' => $leveledUp,
+                'finalBoss' => $isShadowKnightBattle,
+                'victoryStats' => $victoryStats,
                 'quest' => [
                     'progress' => $newProgress,
                     'targetCount' => (int) $quest['target_count'],

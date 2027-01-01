@@ -44,6 +44,32 @@ if (!$player) {
     exit('Unable to load the character location. Check that the character has saved progress and a valid map.');
 }
 
+$ruinsMapStatement = $pdo->prepare(
+    'SELECT id, name, width, height FROM maps WHERE name = :map_name LIMIT 1'
+);
+$ruinsMapStatement->execute(['map_name' => 'Dark Ruins']);
+$ruinsMap = $ruinsMapStatement->fetch();
+if (!$ruinsMap) {
+    http_response_code(500);
+    exit('The Dark Ruins map is missing. Import database/phase9.sql, then reload this page.');
+}
+
+$shadowKnightStatement = $pdo->prepare(
+    'SELECT id, name, hp, attack, defence, xp_reward, gold_reward
+     FROM monsters
+     WHERE map_id = :map_id AND name = :monster_name
+     LIMIT 1'
+);
+$shadowKnightStatement->execute([
+    'map_id' => $ruinsMap['id'],
+    'monster_name' => 'Shadow Knight',
+]);
+$shadowKnight = $shadowKnightStatement->fetch();
+if (!$shadowKnight) {
+    http_response_code(500);
+    exit('The Shadow Knight data is missing. Import database/phase9.sql, then reload this page.');
+}
+
 $maxHp = max(1, (int) $player['max_hp']);
 $hp = max(0, min($maxHp, (int) $player['hp']));
 $questStatement = $pdo->prepare(
@@ -172,11 +198,34 @@ $goblinLogStatement->execute([
 ]);
 $goblinDefeated = (bool) $goblinLogStatement->fetch();
 
+$knightLogStatement = $pdo->prepare(
+    'SELECT 1 FROM battle_logs
+     WHERE character_id = :character_id AND monster_id = :monster_id AND result = :result
+     LIMIT 1'
+);
+$knightLogStatement->execute([
+    'character_id' => $player['id'],
+    'monster_id' => $shadowKnight['id'],
+    'result' => 'victory',
+]);
+$shadowKnightDefeated = (bool) $knightLogStatement->fetch();
+
+$treasureStatement = $pdo->prepare(
+    'SELECT 1 FROM player_treasures
+     WHERE character_id = :character_id AND treasure_key = :treasure_key
+     LIMIT 1'
+);
+$treasureStatement->execute([
+    'character_id' => $player['id'],
+    'treasure_key' => 'dark_ruins_chest',
+]);
+$treasureChestOpened = (bool) $treasureStatement->fetch();
+
 $activeBattle = $_SESSION['active_battle'] ?? null;
 if (
     !is_array($activeBattle) ||
     (int) ($activeBattle['character_id'] ?? 0) !== (int) $player['id'] ||
-    (int) $player['current_map_id'] !== 2
+    !in_array((int) $player['current_map_id'], [2, (int) $ruinsMap['id']], true)
 ) {
     $activeBattle = null;
 }
@@ -203,6 +252,11 @@ $gameData = [
         'width' => (int) $player['map_width'],
         'height' => (int) $player['map_height'],
     ],
+    'maps' => [
+        'village' => 1,
+        'forest' => 2,
+        'ruins' => (int) $ruinsMap['id'],
+    ],
     'quest' => [
         'id' => (int) $quest['id'],
         'title' => $quest['title'],
@@ -227,6 +281,17 @@ $gameData = [
         'goldReward' => (int) $goblin['gold_reward'],
     ],
     'goblinDefeated' => $goblinDefeated,
+    'shadowKnight' => [
+        'id' => (int) $shadowKnight['id'],
+        'name' => $shadowKnight['name'],
+        'hp' => (int) $shadowKnight['hp'],
+        'attack' => (int) $shadowKnight['attack'],
+        'defence' => (int) $shadowKnight['defence'],
+        'xpReward' => (int) $shadowKnight['xp_reward'],
+        'goldReward' => (int) $shadowKnight['gold_reward'],
+    ],
+    'shadowKnightDefeated' => $shadowKnightDefeated,
+    'treasureChestOpened' => $treasureChestOpened,
     'shopItems' => array_map(
         static function (array $item): array {
             return [
@@ -266,7 +331,7 @@ $gameData = [
     'csrfToken' => $_SESSION['game_csrf_token'],
     'activeBattle' => $activeBattle ? [
         'monsterId' => (int) ($activeBattle['monster_id'] ?? 1),
-        'slimeIndex' => (int) $activeBattle['slime_index'],
+        'slimeIndex' => (int) ($activeBattle['slime_index'] ?? -1),
         'monsterHp' => (int) $activeBattle['monster_hp'],
         'powerStrikeCooldown' => (int) ($activeBattle['power_strike_cooldown'] ?? 0),
     ] : null,
@@ -284,6 +349,7 @@ $gameData = [
 <body class="game-body">
     <main class="game-layout">
         <div class="level-up-toast" id="level-up-toast" role="status" aria-live="assertive" hidden></div>
+        <div class="treasure-toast" id="treasure-toast" role="status" aria-live="assertive" hidden></div>
         <header class="game-hud">
             <div class="hud-identity">
                 <span class="hud-kicker">Adventurer</span>
@@ -421,6 +487,25 @@ $gameData = [
                         </div>
                         <p class="inventory-stat-line" id="inventory-stat-line"></p>
                         <div class="inventory-items" id="inventory-items"></div>
+                    </div>
+                </section>
+                <section class="victory-overlay" id="victory-overlay" role="dialog"
+                         aria-labelledby="victory-title" aria-modal="true" hidden>
+                    <div class="victory-card">
+                        <span class="victory-kicker">The kingdom is free</span>
+                        <h2 id="victory-title">VICTORY</h2>
+                        <p class="victory-subtitle">Realm Saved!</p>
+                        <div class="victory-stats">
+                            <div><strong id="final-level">1</strong><span>Level</span></div>
+                            <div><strong id="final-gold">0</strong><span>Gold</span></div>
+                            <div><strong id="final-monsters">0</strong><span>Monsters Defeated</span></div>
+                        </div>
+                        <div class="victory-actions">
+                            <button class="victory-continue" id="continue-exploring" type="button">
+                                Continue Exploring
+                            </button>
+                            <a href="../character/dashboard.php">Return to Dashboard</a>
+                        </div>
                     </div>
                 </section>
             </div>
