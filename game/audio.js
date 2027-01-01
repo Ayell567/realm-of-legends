@@ -1,14 +1,41 @@
 (() => {
     "use strict";
 
+    const STORAGE_KEY = "realm_of_legends_muted";
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     let audioContext = null;
-    let muted = false;
     let available = typeof AudioContextConstructor === "function";
+    let muted = false;
+
+    try {
+        muted = window.localStorage.getItem(STORAGE_KEY) === "1";
+    } catch {
+        muted = false;
+    }
 
     const sounds = {
         hit: [
             { frequency: 245, endFrequency: 145, duration: 0.12, delay: 0, type: "square", volume: 0.045 }
+        ],
+        defend: [
+            { frequency: 310, endFrequency: 420, duration: 0.11, delay: 0, type: "triangle", volume: 0.045 },
+            { frequency: 520, duration: 0.12, delay: 0.08, type: "sine", volume: 0.035 }
+        ],
+        trap: [
+            { frequency: 190, endFrequency: 95, duration: 0.18, delay: 0, type: "sawtooth", volume: 0.045 }
+        ],
+        portal: [
+            { frequency: 330, endFrequency: 540, duration: 0.22, delay: 0, type: "sine", volume: 0.035 }
+        ],
+        forge: [
+            { frequency: 740, endFrequency: 420, duration: 0.09, delay: 0, type: "triangle", volume: 0.05 },
+            { frequency: 980, endFrequency: 620, duration: 0.18, delay: 0.12, type: "sine", volume: 0.045 }
+        ],
+        puzzle: [
+            { frequency: 440, duration: 0.11, delay: 0, type: "sine", volume: 0.04 },
+            { frequency: 554, duration: 0.11, delay: 0.1, type: "sine", volume: 0.04 },
+            { frequency: 659, duration: 0.13, delay: 0.2, type: "sine", volume: 0.04 },
+            { frequency: 880, duration: 0.24, delay: 0.32, type: "triangle", volume: 0.045 }
         ],
         power: [
             { frequency: 180, endFrequency: 360, duration: 0.16, delay: 0, type: "sawtooth", volume: 0.035 },
@@ -94,6 +121,11 @@
         isMuted: () => muted,
         setMuted: (value) => {
             muted = Boolean(value);
+            try {
+                window.localStorage.setItem(STORAGE_KEY, muted ? "1" : "0");
+            } catch {
+                // Ignore storage errors in private browsing modes.
+            }
         }
     });
 })();

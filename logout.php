@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+    header('Location: character/dashboard.php');
+    exit;
+}
+
 $_SESSION = [];
 
 if (ini_get('session.use_cookies')) {

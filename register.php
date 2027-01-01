@@ -3,12 +3,11 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/database.php';
 
 $errors = [];
-$success = '';
 $username = '';
 $email = '';
 
 if (isLoggedIn()) {
-    header('Location: index.php');
+    header('Location: character/dashboard.php');
     exit;
 }
 
@@ -18,17 +17,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirm_password'] ?? '';
 
-    if ($username === '' || strlen($username) < 3 || strlen($username) > 50) {
-        $errors[] = 'Username must be between 3 and 50 characters.';
-    }
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
-        $errors[] = 'Enter a valid email address.';
-    }
-    if (strlen($password) < 8) {
-        $errors[] = 'Password must be at least 8 characters.';
-    }
-    if ($password !== $confirmPassword) {
-        $errors[] = 'Passwords do not match.';
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $errors[] = 'Your form session expired. Please submit the form again.';
+    } else {
+        if ($username === '' || strlen($username) < 3 || strlen($username) > 50) {
+            $errors[] = 'Username must be between 3 and 50 characters.';
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
+            $errors[] = 'Enter a valid email address.';
+        }
+        if (strlen($password) < 8) {
+            $errors[] = 'Password must be at least 8 characters.';
+        }
+        if ($password !== $confirmPassword) {
+            $errors[] = 'Passwords do not match.';
+        }
     }
 
     if (!$errors) {
@@ -45,7 +48,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = 'That username or email is already registered.';
             } else {
                 $insert = $pdo->prepare(
-                    'INSERT INTO users (username, email, password, role) VALUES (:username, :email, :password, :role)'
+                    'INSERT INTO users (username, email, password, role)
+                     VALUES (:username, :email, :password, :role)'
                 );
                 $insert->execute([
                     'username' => $username,
@@ -59,10 +63,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
         } catch (PDOException $exception) {
+            error_log('Registration database error: ' . $exception->getMessage());
             $errors[] = 'Registration failed. Please try again.';
         }
     }
 }
+
+$token = csrfToken();
 ?>
 <!doctype html>
 <html lang="en">
@@ -87,25 +94,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php if ($errors): ?>
                 <div class="form-errors" role="alert">
                     <?php foreach ($errors as $error): ?>
-                        <p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><?= e($error) ?></p>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
 
             <form method="post" action="register.php">
+                <input type="hidden" name="csrf_token" value="<?= e($token) ?>">
+
                 <label for="username">Username</label>
                 <input id="username" name="username" type="text" minlength="3" maxlength="50"
-                       value="<?= htmlspecialchars($username, ENT_QUOTES, 'UTF-8') ?>" required>
+                       autocomplete="username" value="<?= e($username) ?>" required>
 
                 <label for="email">Email</label>
                 <input id="email" name="email" type="email" maxlength="100"
-                       value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>" required>
+                       autocomplete="email" value="<?= e($email) ?>" required>
 
                 <label for="password">Password</label>
-                <input id="password" name="password" type="password" minlength="8" required>
+                <input id="password" name="password" type="password" minlength="8"
+                       autocomplete="new-password" required>
 
                 <label for="confirm_password">Confirm password</label>
-                <input id="confirm_password" name="confirm_password" type="password" minlength="8" required>
+                <input id="confirm_password" name="confirm_password" type="password" minlength="8"
+                       autocomplete="new-password" required>
 
                 <button class="auth-submit" type="submit">Create account</button>
             </form>

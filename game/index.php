@@ -1,39 +1,16 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/game_repository.php';
 requireLogin();
 
-$statement = $pdo->prepare(
-    'SELECT c.id, c.name, c.level, c.hp, c.max_hp, c.xp, c.gold,
-            c.attack AS base_attack, c.defence AS base_defence,
-            c.attack + COALESCE((
-                SELECT SUM(equipped_item.attack_bonus)
-                FROM inventory equipped
-                INNER JOIN items equipped_item ON equipped_item.id = equipped.item_id
-                WHERE equipped.character_id = c.id AND equipped.is_equipped = 1
-            ), 0) AS attack,
-            c.defence + COALESCE((
-                SELECT SUM(equipped_item.defence_bonus)
-                FROM inventory equipped
-                INNER JOIN items equipped_item ON equipped_item.id = equipped.item_id
-                WHERE equipped.character_id = c.id AND equipped.is_equipped = 1
-            ), 0) AS defence,
-            p.current_map_id, p.pos_x, p.pos_y,
-            m.name AS map_name, m.width AS map_width, m.height AS map_height
-     FROM characters c
-     INNER JOIN player_progress p ON p.character_id = c.id
-     INNER JOIN maps m ON m.id = p.current_map_id
-     WHERE c.user_id = :user_id
-     LIMIT 1'
-);
-$statement->execute(['user_id' => $_SESSION['user_id']]);
-$player = $statement->fetch();
+$player = gameLoadPlayer($pdo, currentUserId());
 
 if (!$player) {
     $characterStatement = $pdo->prepare(
         'SELECT id FROM characters WHERE user_id = :user_id LIMIT 1'
     );
-    $characterStatement->execute(['user_id' => $_SESSION['user_id']]);
+    $characterStatement->execute(['user_id' => currentUserId()]);
 
     if (!$characterStatement->fetch()) {
         header('Location: ../character/create.php');
@@ -41,298 +18,131 @@ if (!$player) {
     }
 
     http_response_code(500);
-    exit('Unable to load the character location. Check that the character has saved progress and a valid map.');
+    exit('Unable to load character progress. Import database/expansion.sql and reload.');
 }
 
-$ruinsMapStatement = $pdo->prepare(
-    'SELECT id, name, width, height FROM maps WHERE name = :map_name LIMIT 1'
-);
-$ruinsMapStatement->execute(['map_name' => 'Dark Ruins']);
-$ruinsMap = $ruinsMapStatement->fetch();
-if (!$ruinsMap) {
+$characterId = (int) $player['id'];
+$currentMapId = (int) $player['current_map_id'];
+
+gameRecordDiscovery($pdo, $characterId, 1);
+gameRecordDiscovery($pdo, $characterId, $currentMapId);
+
+$mapsById = gameLoadAllMaps($pdo);
+if (count($mapsById) < 4 || !isset($mapsById[$currentMapId])) {
     http_response_code(500);
-    exit('The Dark Ruins map is missing. Import database/phase9.sql, then reload this page.');
+    exit('World map data is incomplete. Import database/expansion.sql, then reload this page.');
 }
 
-$shadowKnightStatement = $pdo->prepare(
-    'SELECT id, name, hp, attack, defence, xp_reward, gold_reward
-     FROM monsters
-     WHERE map_id = :map_id AND name = :monster_name
-     LIMIT 1'
-);
-$shadowKnightStatement->execute([
-    'map_id' => $ruinsMap['id'],
-    'monster_name' => 'Shadow Knight',
-]);
-$shadowKnight = $shadowKnightStatement->fetch();
-if (!$shadowKnight) {
-    http_response_code(500);
-    exit('The Shadow Knight data is missing. Import database/phase9.sql, then reload this page.');
-}
+$currentMap = $mapsById[$currentMapId];
+$worldGraph = worldBuildGraph($mapsById);
+$allMonsters = gameLoadAllMonsters($pdo);
+$currentMapMonsters = worldMonstersForMap($currentMap, $allMonsters);
+$currentMapTraps = worldTrapsForMap($currentMapId, $currentMap['biome'], $currentMap['difficulty']);
+
+$defeatedMonsterIds = gameLoadDefeatedMonsterIds($pdo, $characterId);
+$discoveredMapIds = gameLoadDiscoveries($pdo, $characterId);
+$solvedPuzzles = gameLoadSolvedPuzzles($pdo, $characterId);
+$openedTreasures = gameLoadOpenedTreasures($pdo, $characterId);
+$questChain = gameLoadQuestChain($pdo, $characterId);
+$headlineQuest = gameActiveHeadlineQuest($questChain);
+
+$potion = gameLoadPotions($pdo, $characterId);
+$shopItems = gameLoadShopItems($pdo);
+$inventory = gameLoadInventory($pdo, $characterId);
+$gameCsrfToken = csrfToken('game_csrf_token');
 
 $maxHp = max(1, (int) $player['max_hp']);
 $hp = max(0, min($maxHp, (int) $player['hp']));
-$questStatement = $pdo->prepare(
-    'SELECT q.id, q.title, q.target_count, q.xp_reward, q.gold_reward, q.reward_item_id,
-            m.id AS monster_id, m.name AS monster_name, m.hp AS monster_hp,
-            m.attack AS monster_attack, m.defence AS monster_defence,
-            m.xp_reward AS monster_xp_reward, m.gold_reward AS monster_gold_reward
-     FROM quests q
-     INNER JOIN monsters m ON m.id = q.target_monster_id
-     WHERE q.title = :quest_title AND m.name = :monster_name AND m.map_id = :map_id
-     LIMIT 1'
-);
-$questStatement->execute([
-    'quest_title' => 'Pembersihan Hutan',
-    'monster_name' => 'Forest Slime',
-    'map_id' => 2,
-]);
-$quest = $questStatement->fetch();
-
-if (!$quest) {
-    http_response_code(500);
-    exit('The Forest Slime quest data is missing from the database.');
-}
-
-$playerQuestStatement = $pdo->prepare(
-    'SELECT id, progress, status FROM player_quests
-     WHERE character_id = :character_id AND quest_id = :quest_id
-     ORDER BY id DESC
-     LIMIT 1'
-);
-$playerQuestStatement->execute([
-    'character_id' => $player['id'],
-    'quest_id' => $quest['id'],
-]);
-$playerQuest = $playerQuestStatement->fetch();
-
-if (!$playerQuest) {
-    $createPlayerQuest = $pdo->prepare(
-        'INSERT INTO player_quests (character_id, quest_id, progress, status)
-         VALUES (:character_id, :quest_id, 0, :status)'
-    );
-    $createPlayerQuest->execute([
-        'character_id' => $player['id'],
-        'quest_id' => $quest['id'],
-        'status' => 'active',
-    ]);
-    $playerQuest = [
-        'progress' => 0,
-        'status' => 'active',
-    ];
-}
-
-$potionStatement = $pdo->prepare(
-    'SELECT i.id, COALESCE(SUM(inv.quantity), 0) AS quantity
-     FROM items i
-     LEFT JOIN inventory inv
-       ON inv.item_id = i.id AND inv.character_id = :character_id
-     WHERE i.name = :item_name
-     GROUP BY i.id
-     LIMIT 1'
-);
-$potionStatement->execute([
-    'character_id' => $player['id'],
-    'item_name' => 'Health Potion',
-]);
-$potion = $potionStatement->fetch() ?: ['id' => 0, 'quantity' => 0];
-
-if (empty($_SESSION['game_csrf_token'])) {
-    $_SESSION['game_csrf_token'] = bin2hex(random_bytes(32));
-}
-
-$shopStatement = $pdo->prepare(
-    'SELECT id, name, type, description, hp_restore, attack_bonus, defence_bonus, price
-     FROM items
-     WHERE name IN (:potion_name, :weapon_name, :shield_name)
-     ORDER BY id'
-);
-$shopStatement->execute([
-    'potion_name' => 'Health Potion',
-    'weapon_name' => 'Wooden Sword',
-    'shield_name' => 'Wooden Shield',
-]);
-$shopItems = $shopStatement->fetchAll();
-
-$inventoryStatement = $pdo->prepare(
-    'SELECT i.id, i.name, i.type, i.description, i.hp_restore,
-            i.attack_bonus, i.defence_bonus, i.price,
-            SUM(inv.quantity) AS quantity, MAX(inv.is_equipped) AS is_equipped
-     FROM inventory inv
-     INNER JOIN items i ON i.id = inv.item_id
-     WHERE inv.character_id = :character_id
-     GROUP BY i.id, i.name, i.type, i.description, i.hp_restore,
-              i.attack_bonus, i.defence_bonus, i.price
-     HAVING SUM(inv.quantity) > 0
-     ORDER BY i.id'
-);
-$inventoryStatement->execute(['character_id' => $player['id']]);
-$inventory = $inventoryStatement->fetchAll();
-
-$goblinStatement = $pdo->prepare(
-    'SELECT id, name, hp, attack, defence, xp_reward, gold_reward
-     FROM monsters
-     WHERE map_id = :map_id AND name = :monster_name
-     LIMIT 1'
-);
-$goblinStatement->execute([
-    'map_id' => 2,
-    'monster_name' => 'Wild Goblin',
-]);
-$goblin = $goblinStatement->fetch();
-
-if (!$goblin) {
-    http_response_code(500);
-    exit('The Wild Goblin data is missing from the database.');
-}
-
-$goblinLogStatement = $pdo->prepare(
-    'SELECT 1 FROM battle_logs
-     WHERE character_id = :character_id AND monster_id = :monster_id AND result = :result
-     LIMIT 1'
-);
-$goblinLogStatement->execute([
-    'character_id' => $player['id'],
-    'monster_id' => $goblin['id'],
-    'result' => 'victory',
-]);
-$goblinDefeated = (bool) $goblinLogStatement->fetch();
-
-$knightLogStatement = $pdo->prepare(
-    'SELECT 1 FROM battle_logs
-     WHERE character_id = :character_id AND monster_id = :monster_id AND result = :result
-     LIMIT 1'
-);
-$knightLogStatement->execute([
-    'character_id' => $player['id'],
-    'monster_id' => $shadowKnight['id'],
-    'result' => 'victory',
-]);
-$shadowKnightDefeated = (bool) $knightLogStatement->fetch();
-
-$treasureStatement = $pdo->prepare(
-    'SELECT 1 FROM player_treasures
-     WHERE character_id = :character_id AND treasure_key = :treasure_key
-     LIMIT 1'
-);
-$treasureStatement->execute([
-    'character_id' => $player['id'],
-    'treasure_key' => 'dark_ruins_chest',
-]);
-$treasureChestOpened = (bool) $treasureStatement->fetch();
 
 $activeBattle = $_SESSION['active_battle'] ?? null;
 if (
     !is_array($activeBattle) ||
-    (int) ($activeBattle['character_id'] ?? 0) !== (int) $player['id'] ||
-    !in_array((int) $player['current_map_id'], [2, (int) $ruinsMap['id']], true)
+    (int) ($activeBattle['character_id'] ?? 0) !== $characterId ||
+    (int) ($activeBattle['map_id'] ?? 0) !== $currentMapId ||
+    (int) ($activeBattle['monster_xp_reward'] ?? 0) <= 0
 ) {
+    unset($_SESSION['active_battle']);
     $activeBattle = null;
+}
+
+// Sanitize puzzle hints/nodes for client rendering without exposing riddle answerIndex or sequence solution arrays!
+$clientPuzzles = [];
+foreach (worldPuzzles() as $key => $pz) {
+    $clientPuzzles[$key] = [
+        'key' => $pz['key'],
+        'mapId' => (int) $pz['mapId'],
+        'type' => $pz['type'],
+        'title' => $pz['title'],
+        'x' => (int) $pz['x'],
+        'y' => (int) $pz['y'],
+        'hint' => $pz['hint'],
+        'nodes' => $pz['nodes'] ?? null,
+        'initial' => $pz['initial'] ?? null,
+        'choices' => $pz['choices'] ?? null,
+        'goldReward' => (int) $pz['goldReward'],
+        'xpReward' => (int) $pz['xpReward'],
+    ];
 }
 
 $gameData = [
     'player' => [
-        'id' => (int) $player['id'],
+        'id' => $characterId,
         'x' => (float) $player['pos_x'],
         'y' => (float) $player['pos_y'],
         'name' => $player['name'],
         'level' => (int) $player['level'],
         'hp' => $hp,
         'maxHp' => $maxHp,
+        'baseMaxHp' => (int) $player['base_max_hp'],
         'baseAttack' => (int) $player['base_attack'],
         'baseDefence' => (int) $player['base_defence'],
         'attack' => (int) $player['attack'],
         'defence' => (int) $player['defence'],
         'xp' => (int) $player['xp'],
+        'xpToNextLevel' => max(100, (int) $player['level'] * 100),
         'gold' => (int) $player['gold'],
     ],
     'map' => [
-        'id' => (int) $player['current_map_id'],
-        'name' => $player['map_name'],
-        'width' => (int) $player['map_width'],
-        'height' => (int) $player['map_height'],
+        'id' => $currentMapId,
+        'name' => $currentMap['name'],
+        'region' => $currentMap['region'],
+        'biome' => $currentMap['biome'],
+        'width' => 800,
+        'height' => 600,
+        'level' => (int) $currentMap['level'],
+        'difficulty' => $currentMap['difficulty'],
+        'hasWaystone' => (bool) $currentMap['hasWaystone'],
+        'monsters' => $currentMapMonsters,
+        'traps' => $currentMapTraps,
     ],
-    'maps' => [
-        'village' => 1,
-        'forest' => 2,
-        'ruins' => (int) $ruinsMap['id'],
-    ],
-    'quest' => [
-        'id' => (int) $quest['id'],
-        'title' => $quest['title'],
-        'progress' => min((int) $playerQuest['progress'], (int) $quest['target_count']),
-        'targetCount' => (int) $quest['target_count'],
-        'status' => $playerQuest['status'],
-    ],
-    'monster' => [
-        'id' => (int) $quest['monster_id'],
-        'name' => $quest['monster_name'],
-        'hp' => (int) $quest['monster_hp'],
-        'attack' => (int) $quest['monster_attack'],
-        'defence' => (int) $quest['monster_defence'],
-    ],
-    'goblin' => [
-        'id' => (int) $goblin['id'],
-        'name' => $goblin['name'],
-        'hp' => (int) $goblin['hp'],
-        'attack' => (int) $goblin['attack'],
-        'defence' => (int) $goblin['defence'],
-        'xpReward' => (int) $goblin['xp_reward'],
-        'goldReward' => (int) $goblin['gold_reward'],
-    ],
-    'goblinDefeated' => $goblinDefeated,
-    'shadowKnight' => [
-        'id' => (int) $shadowKnight['id'],
-        'name' => $shadowKnight['name'],
-        'hp' => (int) $shadowKnight['hp'],
-        'attack' => (int) $shadowKnight['attack'],
-        'defence' => (int) $shadowKnight['defence'],
-        'xpReward' => (int) $shadowKnight['xp_reward'],
-        'goldReward' => (int) $shadowKnight['gold_reward'],
-    ],
-    'shadowKnightDefeated' => $shadowKnightDefeated,
-    'treasureChestOpened' => $treasureChestOpened,
-    'shopItems' => array_map(
-        static function (array $item): array {
-            return [
-                'id' => (int) $item['id'],
-                'name' => $item['name'],
-                'type' => $item['type'],
-                'description' => $item['description'],
-                'hpRestore' => (int) $item['hp_restore'],
-                'attackBonus' => (int) $item['attack_bonus'],
-                'defenceBonus' => (int) $item['defence_bonus'],
-                'price' => (int) $item['price'],
-            ];
-        },
-        $shopItems
-    ),
-    'inventory' => array_map(
-        static function (array $item): array {
-            return [
-                'id' => (int) $item['id'],
-                'name' => $item['name'],
-                'type' => $item['type'],
-                'description' => $item['description'],
-                'hpRestore' => (int) $item['hp_restore'],
-                'attackBonus' => (int) $item['attack_bonus'],
-                'defenceBonus' => (int) $item['defence_bonus'],
-                'price' => (int) $item['price'],
-                'quantity' => (int) $item['quantity'],
-                'isEquipped' => (bool) $item['is_equipped'],
-            ];
-        },
-        $inventory
-    ),
+    'worldMaps' => array_values($mapsById),
+    'worldGraph' => $worldGraph,
+    'npcs' => worldNpcs(),
+    'puzzles' => array_values($clientPuzzles),
+    'treasures' => array_values(worldTreasures()),
+    'discoveredMapIds' => $discoveredMapIds,
+    'solvedPuzzles' => $solvedPuzzles,
+    'openedTreasures' => $openedTreasures,
+    'defeatedMonsterIds' => $defeatedMonsterIds,
+    'darkRuinsUnlocked' => (bool) $player['dark_ruins_unlocked'],
+    'ashenCitadelUnlocked' => (bool) $player['ashen_citadel_unlocked'],
+    'astralUnlocked' => in_array(9, $defeatedMonsterIds, true),
+    'quest' => $headlineQuest,
+    'quests' => $questChain,
+    'shopItems' => $shopItems,
+    'inventory' => $inventory,
     'potion' => [
-        'id' => (int) $potion['id'],
+        'id' => (int) $potion['item_id'],
         'quantity' => (int) $potion['quantity'],
     ],
-    'csrfToken' => $_SESSION['game_csrf_token'],
+    'csrfToken' => $gameCsrfToken,
     'activeBattle' => $activeBattle ? [
         'monsterId' => (int) ($activeBattle['monster_id'] ?? 1),
+        'monsterName' => (string) ($activeBattle['monster_name'] ?? 'Monster'),
         'slimeIndex' => (int) ($activeBattle['slime_index'] ?? -1),
         'monsterHp' => (int) $activeBattle['monster_hp'],
+        'monsterMaxHp' => (int) ($activeBattle['monster_max_hp'] ?? $activeBattle['monster_hp']),
+        'intent' => (string) ($activeBattle['enemy_intent'] ?? 'normal'),
         'powerStrikeCooldown' => (int) ($activeBattle['power_strike_cooldown'] ?? 0),
     ] : null,
 ];
@@ -342,7 +152,7 @@ $gameData = [
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= htmlspecialchars($player['map_name'], ENT_QUOTES, 'UTF-8') ?> | Realm of Legends</title>
+    <title><?= e($currentMap['name']) ?> | Realm of Legends</title>
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="../css/game.css">
 </head>
@@ -350,10 +160,11 @@ $gameData = [
     <main class="game-layout">
         <div class="level-up-toast" id="level-up-toast" role="status" aria-live="assertive" hidden></div>
         <div class="treasure-toast" id="treasure-toast" role="status" aria-live="assertive" hidden></div>
+
         <header class="game-hud">
             <div class="hud-identity">
                 <span class="hud-kicker">Adventurer</span>
-                <strong><?= htmlspecialchars($player['name'], ENT_QUOTES, 'UTF-8') ?></strong>
+                <strong><?= e($player['name']) ?></strong>
                 <span class="hud-level" id="hud-level">Level <?= (int) $player['level'] ?></span>
             </div>
 
@@ -368,63 +179,64 @@ $gameData = [
             <div class="hud-resource"><span>Gold</span><strong id="hud-gold"><?= (int) $player['gold'] ?></strong></div>
             <div class="hud-actions">
                 <span class="save-indicator" id="save-indicator" role="status" aria-live="polite" hidden>Saved</span>
-                <button class="hud-inventory-button" id="inventory-toggle" type="button">Inventory <kbd>I</kbd></button>
+                <button class="hud-inventory-button" id="worldmap-toggle" type="button">Atlas <kbd>Tab</kbd></button>
+                <button class="hud-inventory-button" id="quests-toggle" type="button">Quests <kbd>Q</kbd></button>
+                <button class="hud-inventory-button" id="forge-toggle" type="button">Forge <kbd>F</kbd></button>
+                <button class="hud-inventory-button" id="inventory-toggle" type="button">Pack <kbd>I</kbd></button>
                 <button class="hud-sound-button" id="sound-toggle" type="button" aria-pressed="false">Mute</button>
-                <a class="hud-back" href="../character/dashboard.php">Back to Dashboard</a>
+                <a class="hud-back" href="../character/dashboard.php">Dashboard</a>
             </div>
         </header>
 
         <section class="world-panel" aria-labelledby="world-title">
             <div class="world-heading">
                 <div>
-                    <span class="hud-kicker">Current location</span>
-                    <h1 id="world-title"><?= htmlspecialchars($player['map_name'], ENT_QUOTES, 'UTF-8') ?></h1>
+                    <span class="hud-kicker" id="world-region"><?= e($currentMap['region']) ?> · <span id="discovery-counter"><?= count($discoveredMapIds) ?>/<?= count($mapsById) ?> Realms Discovered</span></span>
+                    <h1 id="world-title"><?= e($currentMap['name']) ?></h1>
                 </div>
                 <span class="world-coordinate" id="world-coordinate" aria-live="polite"></span>
             </div>
+
             <div class="quest-tracker" id="quest-tracker" aria-live="polite">
-                <strong><?= htmlspecialchars($quest['title'], ENT_QUOTES, 'UTF-8') ?></strong>
-                <span id="quest-counter">
-                    <?php if ((int) $playerQuest['progress'] >= (int) $quest['target_count']): ?>
-                        Quest complete! The Forest Slimes have been defeated.
-                    <?php else: ?>
-                        <?= htmlspecialchars($quest['title'], ENT_QUOTES, 'UTF-8') ?>:
-                        <?= (int) $playerQuest['progress'] ?>/<?= (int) $quest['target_count'] ?> Slimes defeated
-                    <?php endif; ?>
-                </span>
+                <strong id="quest-title"><?= e($headlineQuest['title']) ?></strong>
+                <span id="quest-counter"></span>
             </div>
 
             <div class="canvas-frame">
                 <canvas id="game-canvas" width="800" height="600"
-                        aria-label="<?= htmlspecialchars($player['map_name'], ENT_QUOTES, 'UTF-8') ?> game world">
+                        aria-label="<?= e($currentMap['name']) ?> game world">
                     Your browser does not support the HTML canvas.
                 </canvas>
+                <div class="map-transition" id="map-transition" aria-hidden="true"></div>
+                <div class="trap-flash" id="trap-flash" aria-hidden="true"></div>
                 <div class="interaction-prompt" id="interaction-prompt" hidden>
                     <span>Press</span> <kbd>E</kbd> <span>to interact</span>
                 </div>
-                <section class="dialogue-box" id="elder-dialogue" role="dialog"
-                         aria-labelledby="elder-dialogue-title" hidden>
+
+                <!-- Dynamic NPC Dialogue Modal -->
+                <section class="dialogue-box" id="npc-dialogue" role="dialog"
+                         aria-labelledby="npc-dialogue-title" hidden>
                     <div class="dialogue-heading">
                         <div>
-                            <span class="dialogue-kicker">Emerald Village</span>
-                            <h2 id="elder-dialogue-title">Village Elder</h2>
+                            <span class="dialogue-kicker" id="npc-dialogue-role">Emerald Village</span>
+                            <h2 id="npc-dialogue-title">Village Elder</h2>
                         </div>
                         <button class="dialogue-close" id="dialogue-close" type="button"
                                 aria-label="Close dialogue">&times;</button>
                     </div>
-                    <p>Greetings, traveler. The forest grows restless, and our village needs your help.</p>
-                    <p class="quest-introduction">
-                        <strong>First quest</strong>
-                        Pembersihan Hutan: Defeat 3 Forest Slimes in Shadow Forest.
-                    </p>
-                    <span class="dialogue-dismiss">Press E or close this message to continue</span>
+                    <p id="npc-dialogue-body"></p>
+                    <p class="quest-introduction" id="npc-dialogue-hint"></p>
+                    <div class="dialogue-actions" id="npc-dialogue-actions"></div>
                 </section>
+
+                <!-- Tactical Turn-Based Battle Modal -->
                 <section class="battle-overlay" id="battle-overlay" role="dialog"
                          aria-labelledby="battle-title" aria-modal="true" hidden>
                     <div class="battle-card">
                         <div class="battle-heading">
-                            <span class="dialogue-kicker">Turn-based encounter</span>
-                            <h2 id="battle-title">A Forest Slime attacks!</h2>
+                            <span class="dialogue-kicker" id="battle-kicker">Turn-based encounter</span>
+                            <h2 id="battle-title">A monster attacks!</h2>
+                            <span class="battle-intent-badge" id="battle-intent-badge" hidden></span>
                         </div>
                         <div class="battle-combatants">
                             <div class="combatant" id="player-combatant">
@@ -439,7 +251,7 @@ $gameData = [
                             <div class="battle-versus">VS</div>
                             <div class="combatant" id="monster-combatant">
                                 <div class="combatant-label">
-                                    <strong id="battle-monster-name">Forest Slime</strong>
+                                    <strong id="battle-monster-name">Monster</strong>
                                     <span id="battle-monster-hp-text"></span>
                                 </div>
                                 <div class="battle-hp-track monster-hp-track"><span id="battle-monster-hp-bar"></span></div>
@@ -447,41 +259,75 @@ $gameData = [
                             </div>
                         </div>
                         <p class="battle-log" id="battle-log" aria-live="polite">Choose your action.</p>
-                        <div class="battle-actions">
+                        <div class="battle-actions battle-actions-5">
                             <button type="button" class="battle-action battle-attack" id="battle-attack">Attack</button>
                             <button type="button" class="battle-action battle-power" id="battle-power">Power Strike</button>
+                            <button type="button" class="battle-action battle-defend" id="battle-defend">Defend</button>
                             <button type="button" class="battle-action" id="battle-potion">
-                                Use Potion <span id="battle-potion-count"></span>
+                                Potion <span id="battle-potion-count"></span>
                             </button>
                             <button type="button" class="battle-action battle-run" id="battle-run">Run</button>
                         </div>
                     </div>
                 </section>
+
+                <!-- Merchant Quartermaster Modal -->
                 <section class="feature-modal" id="shop-overlay" role="dialog"
                          aria-labelledby="shop-title" aria-modal="true" hidden>
                     <div class="feature-modal-card">
                         <div class="feature-modal-heading">
                             <div>
-                                <span class="dialogue-kicker">Emerald Village</span>
-                                <h2 id="shop-title">Village Merchant</h2>
+                                <span class="dialogue-kicker">Quartermaster Supplies</span>
+                                <h2 id="shop-title">Merchant Wares</h2>
                             </div>
                             <div class="feature-modal-tools">
-                                <span>Your Gold: <strong id="shop-gold"><?= (int) $player['gold'] ?></strong></span>
+                                <span>Gold: <strong id="shop-gold"><?= (int) $player['gold'] ?></strong></span>
+                                <button class="item-action" id="shop-open-forge" type="button">Go to Forge</button>
                                 <button class="dialogue-close" id="shop-close" type="button"
                                         aria-label="Close shop">&times;</button>
                             </div>
                         </div>
-                        <p class="feature-modal-intro">Useful supplies and simple gear for the road ahead.</p>
+                        <p class="feature-modal-intro">Equipment is purchased once—no duplicate clutter! Upgrade owned gear up to +10 at the Blacksmith Forge.</p>
+                        <div class="shop-filter-tabs" id="shop-filter-tabs">
+                            <button type="button" class="filter-tab is-active" data-filter="all">All</button>
+                            <button type="button" class="filter-tab" data-filter="potion">Potions</button>
+                            <button type="button" class="filter-tab" data-filter="weapon">Weapons</button>
+                            <button type="button" class="filter-tab" data-filter="shield">Shields</button>
+                            <button type="button" class="filter-tab" data-filter="armor">Armor</button>
+                            <button type="button" class="filter-tab" data-filter="relic">Relics</button>
+                        </div>
                         <div class="shop-items" id="shop-items"></div>
                     </div>
                 </section>
+
+                <!-- Blacksmith Upgrade Forge Modal -->
+                <section class="feature-modal" id="forge-overlay" role="dialog"
+                         aria-labelledby="forge-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Master Tempering (+1 to +10)</span>
+                                <h2 id="forge-title">Blacksmith Forge</h2>
+                            </div>
+                            <div class="feature-modal-tools">
+                                <span>Gold: <strong id="forge-gold"><?= (int) $player['gold'] ?></strong></span>
+                                <button class="dialogue-close" id="forge-close" type="button"
+                                        aria-label="Close forge">&times;</button>
+                            </div>
+                        </div>
+                        <p class="feature-modal-intro" id="forge-intro">Temper your weapons, shields, armor, and relics. Upgrades +1 to +3 require Gold; +4 to +10 infuse monster materials.</p>
+                        <div class="inventory-items" id="forge-items"></div>
+                    </div>
+                </section>
+
+                <!-- Inventory Modal -->
                 <section class="feature-modal" id="inventory-overlay" role="dialog"
                          aria-labelledby="inventory-title" aria-modal="true" hidden>
                     <div class="feature-modal-card">
                         <div class="feature-modal-heading">
                             <div>
-                                <span class="dialogue-kicker">Adventurer's pack</span>
-                                <h2 id="inventory-title">Inventory</h2>
+                                <span class="dialogue-kicker">Adventurer's Pack</span>
+                                <h2 id="inventory-title">Inventory &amp; Gear</h2>
                             </div>
                             <button class="dialogue-close" id="inventory-close" type="button"
                                     aria-label="Close inventory">&times;</button>
@@ -490,16 +336,69 @@ $gameData = [
                         <div class="inventory-items" id="inventory-items"></div>
                     </div>
                 </section>
+
+                <!-- World Atlas & Waystone Fast-Travel Modal -->
+                <section class="feature-modal" id="worldmap-overlay" role="dialog"
+                         aria-labelledby="worldmap-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card feature-modal-wide">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">9 Regions · 54 Maps · Waystone Network</span>
+                                <h2 id="worldmap-title">Kingdom World Atlas</h2>
+                            </div>
+                            <button class="dialogue-close" id="worldmap-close" type="button"
+                                    aria-label="Close world atlas">&times;</button>
+                        </div>
+                        <p class="feature-modal-intro" id="worldmap-summary"></p>
+                        <div class="atlas-regions" id="atlas-regions"></div>
+                    </div>
+                </section>
+
+                <!-- Quest Journal Modal -->
+                <section class="feature-modal" id="quests-overlay" role="dialog"
+                         aria-labelledby="quests-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Chronicle of the Nine Realms</span>
+                                <h2 id="quests-title">Quest Journal</h2>
+                            </div>
+                            <button class="dialogue-close" id="quests-close" type="button"
+                                    aria-label="Close quest journal">&times;</button>
+                        </div>
+                        <div class="quest-list" id="quest-list"></div>
+                    </div>
+                </section>
+
+                <!-- Ancient Puzzle Altar Modal -->
+                <section class="feature-modal" id="puzzle-overlay" role="dialog"
+                         aria-labelledby="puzzle-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Ancient Mechanism</span>
+                                <h2 id="puzzle-title">Runic Puzzle</h2>
+                            </div>
+                            <button class="dialogue-close" id="puzzle-close" type="button"
+                                    aria-label="Close puzzle">&times;</button>
+                        </div>
+                        <p class="quest-introduction" id="puzzle-hint"></p>
+                        <div class="puzzle-stage" id="puzzle-stage"></div>
+                        <p class="feature-modal-intro" id="puzzle-feedback"></p>
+                    </div>
+                </section>
+
+                <!-- Final Victory Modal -->
                 <section class="victory-overlay" id="victory-overlay" role="dialog"
                          aria-labelledby="victory-title" aria-modal="true" hidden>
                     <div class="victory-card">
-                        <span class="victory-kicker">The kingdom is free</span>
+                        <span class="victory-kicker">The Lost Kingdom Reclaimed</span>
                         <h2 id="victory-title">VICTORY</h2>
-                        <p class="victory-subtitle">Realm Saved!</p>
+                        <p class="victory-subtitle">Champion of the Nine Realms!</p>
                         <div class="victory-stats">
                             <div><strong id="final-level">1</strong><span>Level</span></div>
                             <div><strong id="final-gold">0</strong><span>Gold</span></div>
-                            <div><strong id="final-monsters">0</strong><span>Monsters Defeated</span></div>
+                            <div><strong id="final-monsters">0</strong><span>Victories</span></div>
                         </div>
                         <div class="victory-actions">
                             <button class="victory-continue" id="continue-exploring" type="button">
@@ -514,10 +413,13 @@ $gameData = [
             <p class="game-status" id="game-status" role="status" aria-live="polite" hidden></p>
             <ul class="control-legend" aria-label="Game controls">
                 <li><kbd>WASD / Arrows</kbd><span>Move</span></li>
-                <li><kbd>E</kbd><span>Interact / Open Chest</span></li>
-                <li><kbd>I</kbd><span>Inventory</span></li>
-                <li><kbd>M</kbd><span>Mute / Unmute Audio</span></li>
-                <li><kbd>Esc</kbd><span>Close / Run from Battle</span></li>
+                <li><kbd>E</kbd><span>NPC / Boss / Puzzle / Chest / Waystone</span></li>
+                <li><kbd>Tab</kbd><span>World Atlas &amp; Fast Travel</span></li>
+                <li><kbd>F</kbd><span>Forge</span></li>
+                <li><kbd>Q</kbd><span>Quests</span></li>
+                <li><kbd>I</kbd><span>Pack</span></li>
+                <li><kbd>M</kbd><span>Mute</span></li>
+                <li><kbd>Esc</kbd><span>Close / Flee</span></li>
             </ul>
         </section>
     </main>
@@ -527,6 +429,8 @@ $gameData = [
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
     ) ?></script>
     <script src="audio.js" defer></script>
+    <script src="world-data.js" defer></script>
+    <script src="renderer.js" defer></script>
     <script src="game.js" defer></script>
 </body>
 </html>

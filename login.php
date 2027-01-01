@@ -16,7 +16,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $identifier = trim($_POST['identifier'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    if ($identifier === '' || $password === '') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $errors[] = 'Your form session expired. Please submit the form again.';
+    } elseif ($identifier === '' || $password === '') {
         $errors[] = 'Enter your username or email and password.';
     } else {
         try {
@@ -38,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['user_id'] = (int) $user['id'];
                 $_SESSION['username'] = $user['username'];
                 $_SESSION['role'] = $user['role'];
+                unset($_SESSION['csrf_token']);
 
                 $characterStatement = $pdo->prepare(
                     'SELECT id FROM characters WHERE user_id = :user_id LIMIT 1'
@@ -57,6 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+$token = csrfToken();
 ?>
 <!doctype html>
 <html lang="en">
@@ -80,25 +85,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <?php if ($success): ?>
                 <div class="form-success" role="status">
-                    <?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
+                    <?= e($success) ?>
                 </div>
             <?php endif; ?>
 
             <?php if ($errors): ?>
                 <div class="form-errors" role="alert">
                     <?php foreach ($errors as $error): ?>
-                        <p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p><?= e($error) ?></p>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
 
             <form method="post" action="login.php">
+                <input type="hidden" name="csrf_token" value="<?= e($token) ?>">
+
                 <label for="identifier">Username or email</label>
-                <input id="identifier" name="identifier" type="text"
-                       value="<?= htmlspecialchars($identifier, ENT_QUOTES, 'UTF-8') ?>" required>
+                <input id="identifier" name="identifier" type="text" autocomplete="username"
+                       value="<?= e($identifier) ?>" required>
 
                 <label for="password">Password</label>
-                <input id="password" name="password" type="password" required>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
 
                 <button class="auth-submit" type="submit">Enter realm</button>
             </form>

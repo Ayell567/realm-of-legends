@@ -1,51 +1,65 @@
+<?php
+require_once __DIR__ . '/includes/auth.php';
+$loggedIn = isLoggedIn();
+?>
 <!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Realm of Legends - enter a world of adventure, heroes, and ancient kingdoms.">
-    <title>Realm of Legends</title>
+    <meta name="description" content="Realm of Legends: The Lost Kingdom — explore four perilous regions, battle bosses, and reclaim the realm.">
+    <title>Realm of Legends | The Lost Kingdom</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
     <div class="page-shell">
         <header class="site-header">
-            <a class="brand" href="/" aria-label="Realm of Legends home">
+            <a class="brand" href="index.php" aria-label="Realm of Legends home">
                 <span class="brand-mark" aria-hidden="true">R</span>
                 <span>Realm <strong>of Legends</strong></span>
             </a>
 
             <nav class="main-nav" aria-label="Main navigation">
-                <a class="active" href="/">Home</a>
-                <a href="#game">Game</a>
-                <a href="#heroes">Heroes</a>
-                <a href="#community">Community</a>
-                <a href="login.php">Login</a>
-                <a href="register.php">Register</a>
+                <a class="active" href="index.php">Home</a>
+                <a href="#game">Features</a>
+                <a href="#realms">Realms</a>
+                <a href="#controls">Controls</a>
+                <?php if ($loggedIn): ?>
+                    <a href="character/dashboard.php">Dashboard</a>
+                    <a href="game/index.php">World</a>
+                <?php else: ?>
+                    <a href="login.php">Login</a>
+                    <a href="register.php">Register</a>
+                <?php endif; ?>
             </nav>
 
-            <a class="header-action" href="login.php">Play now</a>
+            <a class="header-action" href="<?= $loggedIn ? 'character/dashboard.php' : 'login.php' ?>">
+                <?= $loggedIn ? 'Continue' : 'Play now' ?>
+            </a>
         </header>
 
         <main>
             <section class="hero" id="enter">
                 <div class="hero-copy">
-                    <p class="eyebrow"><span></span> Season 1 is live</p>
+                    <p class="eyebrow"><span></span> The Lost Kingdom</p>
                     <h1>Forge your <em>legend.</em></h1>
                     <p class="intro">
-                        Choose a hero, master your abilities, and carve your name
-                        into an ever-changing fantasy realm.
+                        Venture from the peaceful paths of Emerald Village into Shadow Forest,
+                        brave the cursed halls of Dark Ruins, and challenge the Infernal Regent
+                        inside the Ashen Citadel.
                     </p>
                     <div class="hero-actions">
-                        <a class="button button-primary" href="login.php">Enter the realm</a>
-                        <a class="button button-secondary" href="#heroes">
-                            <span aria-hidden="true">▶</span> View heroes
+                        <a class="button button-primary" href="<?= $loggedIn ? 'game/index.php' : 'login.php' ?>">
+                            <?= $loggedIn ? 'Continue adventure' : 'Enter the realm' ?>
+                        </a>
+                        <a class="button button-secondary" href="#realms">
+                            <span aria-hidden="true">▶</span> Explore realms
                         </a>
                     </div>
-                    <div class="hero-stats" aria-label="Game statistics">
-                        <div><strong>12K+</strong><span>Heroes</span></div>
-                        <div><strong>8</strong><span>Kingdoms</span></div>
-                        <div><strong>24/7</strong><span>Events</span></div>
+                    <div class="hero-stats" aria-label="Game highlights">
+                        <div><strong>54</strong><span>Maps &amp; 9 Regions</span></div>
+                        <div><strong>+10</strong><span>Blacksmith Gear Forge</span></div>
+                        <div><strong>10</strong><span>Ancient Puzzles</span></div>
                     </div>
                 </div>
 
@@ -64,7 +78,7 @@
                         <span class="status-dot"></span>
                         <div>
                             <small>Realm status</small>
-                            <strong>All realms open</strong>
+                            <strong>All 54 maps open</strong>
                         </div>
                     </div>
                 </div>
@@ -73,25 +87,54 @@
             <section class="feature-strip" id="game" aria-label="Game features">
                 <article>
                     <span class="feature-icon" aria-hidden="true">⚔</span>
-                    <div><h2>Epic quests</h2><p>Discover lost kingdoms</p></div>
+                    <div><h2>Tactical combat</h2><p>Master Power Strike cooldowns, potions, and boss patterns</p></div>
                 </article>
                 <article>
                     <span class="feature-icon" aria-hidden="true">♜</span>
-                    <div><h2>Build an army</h2><p>Gather allies and allies</p></div>
+                    <div><h2>Gear &amp; progression</h2><p>Earn gold, equip weapons and shields, and level up stats</p></div>
                 </article>
                 <article>
                     <span class="feature-icon" aria-hidden="true">◆</span>
-                    <div><h2>Claim glory</h2><p>Rise through the ranks</p></div>
+                    <div><h2>Boss-gated realms</h2><p>Unlock Dark Ruins and Ashen Citadel with persistent progress</p></div>
                 </article>
             </section>
 
-            <section class="content-section" id="heroes">
-                <p class="eyebrow"><span></span> Choose your path</p>
-                <h2>Every legend begins with a hero.</h2>
+            <section class="content-section" id="realms">
+                <p class="eyebrow"><span></span> Four interconnected regions</p>
+                <h2>From sanctuary to volcanic fortress.</h2>
+                <div class="realm-grid">
+                    <article class="realm-card">
+                        <span class="realm-tier">Level 1 · Safe</span>
+                        <h3>Emerald Village</h3>
+                        <p>Speak with the Village Elder to accept your first quest and visit the Merchant for potions, blades, and shields.</p>
+                    </article>
+                    <article class="realm-card">
+                        <span class="realm-tier">Level 2 · Normal</span>
+                        <h3>Shadow Forest</h3>
+                        <p>Clear out Forest Slimes for <em>Pembersihan Hutan</em> and defeat the Wild Goblin to unlock the ancient portal.</p>
+                    </article>
+                    <article class="realm-card">
+                        <span class="realm-tier">Level 3 · Hard</span>
+                        <h3>Dark Ruins</h3>
+                        <p>Navigate poison pools and spike traps, claim hidden treasure, and overcome the Shadow Knight and Ruins Warden.</p>
+                    </article>
+                    <article class="realm-card">
+                        <span class="realm-tier">Level 4 · Nightmare</span>
+                        <h3>Ashen Citadel</h3>
+                        <p>Survive cursed embers, Ashen Sentinels, and Magma Wyrms to face the Infernal Regent for the fate of the kingdom.</p>
+                    </article>
+                </div>
             </section>
 
-            <section class="content-section" id="community">
-                <p>Join adventurers, form guilds, and shape the realm together.</p>
+            <section class="content-section controls-section" id="controls">
+                <p class="eyebrow"><span></span> Ready to play</p>
+                <h2>Simple keyboard controls, instant adventure.</h2>
+                <div class="landing-controls">
+                    <div><kbd>WASD / Arrows</kbd><span>Move across the world</span></div>
+                    <div><kbd>E</kbd><span>Talk to NPCs, challenge bosses &amp; open chests</span></div>
+                    <div><kbd>I</kbd><span>Manage inventory &amp; equipment</span></div>
+                    <div><kbd>M</kbd><span>Toggle synthesized Web Audio SFX</span></div>
+                </div>
             </section>
         </main>
     </div>

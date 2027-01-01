@@ -142,11 +142,131 @@
     width: min(680px, 100%);
 }
 
-.dashboard-action {
-    width: 160px;
+.dashboard-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.dashboard-header h1 {
+    margin-bottom: 12px;
+}
+
+.location-badge {
+    padding: 7px 12px;
+    border: 1px solid rgba(201, 154, 67, 0.5);
+    color: var(--green);
+    background: rgba(201, 154, 67, 0.09);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.dashboard-bars {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 10px 0 4px;
+}
+
+.stat-meter {
+    padding: 12px 14px;
+    border: 1px solid rgba(24, 33, 31, 0.1);
+    background: var(--white);
+}
+
+.stat-meter-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    color: #59615e;
+}
+
+.stat-meter-labels strong {
+    color: var(--ink);
+}
+
+.stat-meter-track {
+    height: 8px;
+    overflow: hidden;
+    background: rgba(24, 33, 31, 0.09);
+}
+
+.stat-meter-fill {
+    display: block;
+    height: 100%;
+    transition: width 220ms ease;
+}
+
+.stat-meter-fill.is-hp {
+    background: linear-gradient(90deg, #8a382e, #c15d48);
+}
+
+.stat-meter-fill.is-xp {
+    background: linear-gradient(90deg, #9d772f, #d3a64b);
+}
+
+.dashboard-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 26px;
+}
+
+.dashboard-primary {
+    min-width: 190px;
+    margin-top: 0;
+    padding: 0 24px;
+}
+
+.logout-form {
+    display: inline-block;
+}
+
+.auth-secondary {
+    height: 52px;
+    padding: 0 22px;
+    border: 1px solid rgba(24, 33, 31, 0.24);
+    color: var(--ink);
+    background: transparent;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: 160ms ease;
+}
+
+.auth-secondary:hover {
+    border-color: #a24e43;
+    color: #a24e43;
+    background: rgba(162, 78, 67, 0.06);
 }
 
 @media (max-width: 680px) {
+    .dashboard-bars {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .dashboard-primary,
+    .logout-form,
+    .auth-secondary {
+        width: 100%;
+    }
     .auth-brand {
         position: static;
         margin-bottom: 28px;
