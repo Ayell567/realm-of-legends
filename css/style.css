@@ -661,4 +661,62 @@ h1 em {
     .landing-controls {
         grid-template-columns: 1fr;
     }
+
+    .status-banner {
+        margin: 12px 24px 0;
+    }
+}
+
+.status-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 16px 5.5% 0;
+    padding: 13px 18px;
+    border: 1px solid rgba(31, 74, 61, 0.18);
+    border-left: 4px solid var(--green);
+    background: rgba(255, 253, 247, 0.94);
+    color: var(--ink);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    box-shadow: 0 10px 28px rgba(24, 33, 31, 0.06);
+}
+
+.status-banner[hidden] {
+    display: none;
+}
+
+.status-banner-content {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.status-banner-link {
+    color: var(--green);
+    font-weight: 800;
+    text-decoration: underline;
+}
+
+.status-banner-close {
+    width: 30px;
+    height: 30px;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    border: 1px solid rgba(24, 33, 31, 0.16);
+    background: transparent;
+    color: #59615e;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    transition: 160ms ease;
+}
+
+.status-banner-close:hover {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(31, 74, 61, 0.06);
 }

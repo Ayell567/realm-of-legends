@@ -6,6 +6,8 @@ requireLogin();
 
 $errors = [];
 $characterName = '';
+$selectedClass = 'knight';
+$classes = evolutionClasses();
 
 try {
     $existingStatement = $pdo->prepare(
@@ -24,6 +26,10 @@ try {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $characterName = trim($_POST['character_name'] ?? '');
+    $selectedClass = (string) ($_POST['hero_class'] ?? 'knight');
+    if (!isset($classes[$selectedClass])) {
+        $selectedClass = 'knight';
+    }
 
     if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
         $errors[] = 'Your form session expired. Please submit the form again.';
@@ -35,37 +41,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();
 
+            $classDef = $classes[$selectedClass];
+            $startMaxHp = (int) round(100 * (float) $classDef['hpMultiplier']);
+            $startMaxMp = (int) round(55 * (float) $classDef['mpMultiplier']);
             $villageMapId = gameMapIdByName($pdo, 'Emerald Village') ?? 1;
 
             $characterStatement = $pdo->prepare(
                 'INSERT INTO characters
-                    (user_id, name, level, xp, xp_to_next_level, hp, max_hp, attack, defence, gold)
+                    (user_id, name, hero_class, level, xp, xp_to_next_level, hp, max_hp, mp, max_mp, attack, defence, gold, active_companion, active_title)
                  VALUES
-                    (:user_id, :name, 1, 0, 100, 100, 100, 10, 5, 50)'
+                    (:user_id, :name, :hero_class, 1, 0, 100, :hp, 100, :mp, :max_mp, 10, 5, 50, "wisp", "Adventurer")'
             );
             $characterStatement->execute([
                 'user_id' => currentUserId(),
                 'name' => $characterName,
+                'hero_class' => $selectedClass,
+                'hp' => $startMaxHp,
+                'mp' => $startMaxMp,
+                'max_mp' => $startMaxMp,
             ]);
             $characterId = (int) $pdo->lastInsertId();
 
-            $progressStatement = $pdo->prepare(
-                'INSERT INTO player_progress
-                    (character_id, current_map_id, pos_x, pos_y)
-                 VALUES
-                    (:character_id, :map_id, 400, 320)'
-            );
-            $progressStatement->execute([
+            $pdo->prepare(
+                'INSERT INTO player_progress (character_id, current_map_id, pos_x, pos_y)
+                 VALUES (:character_id, :map_id, 400, 320)'
+            )->execute([
                 'character_id' => $characterId,
                 'map_id' => $villageMapId,
             ]);
+
+            $pdo->prepare(
+                'INSERT IGNORE INTO character_companions (character_id, companion_key) VALUES (:cid, "wisp")'
+            )->execute(['cid' => $characterId]);
+
+            gameRecordDiscovery($pdo, $characterId, $villageMapId);
 
             $potionStatement = $pdo->prepare(
                 'SELECT id FROM items WHERE name = :item_name LIMIT 1'
             );
             $potionStatement->execute(['item_name' => 'Health Potion']);
             $potionId = $potionStatement->fetchColumn();
-
             if ($potionId) {
                 gameGrantInventoryItem($pdo, $characterId, (int) $potionId, 2);
             }
@@ -101,9 +116,9 @@ $token = csrfToken();
             Realm <strong>of Legends</strong>
         </a>
 
-        <section class="auth-card" aria-labelledby="character-title">
+        <section class="auth-card create-card" aria-labelledby="character-title">
             <p class="eyebrow"><span></span> New hero</p>
-            <h1 id="character-title">Name your hero</h1>
+            <h1 id="character-title">Forge your hero</h1>
 
             <?php if ($errors): ?>
                 <div class="form-errors" role="alert">
@@ -119,18 +134,38 @@ $token = csrfToken();
                 <label for="character_name">Character name</label>
                 <input id="character_name" name="character_name" type="text"
                        minlength="2" maxlength="50"
-                       value="<?= e($characterName) ?>" required>
+                       value="<?= e($characterName) ?>" placeholder="Enter hero name..." required>
 
-                <div class="starting-stats" aria-label="Starting character stats">
-                    <span>Level 1</span>
-                    <span>100 HP</span>
-                    <span>10 Attack</span>
-                    <span>5 Defence</span>
-                    <span>50 Gold</span>
-                    <span>2 Health Potions</span>
+                <label>Choose your class</label>
+                <div class="class-grid" role="radiogroup" aria-label="Hero classes">
+                    <?php foreach ($classes as $key => $class): ?>
+                        <label class="class-option">
+                            <input type="radio" name="hero_class" value="<?= e($key) ?>"
+                                   <?= $selectedClass === $key ? 'checked' : '' ?>>
+                            <div class="class-option-body">
+                                <div class="class-option-head">
+                                    <span class="class-icon" aria-hidden="true"><?= e($class['icon']) ?></span>
+                                    <strong><?= e($class['name']) ?></strong>
+                                </div>
+                                <p class="class-tagline"><?= e($class['tagline']) ?></p>
+                                <div class="class-skills">
+                                    <?php foreach ($class['skills'] as $sk): ?>
+                                        <span><?= e($sk['name']) ?> (<?= (int) $sk['mpCost'] ?> MP)</span>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </label>
+                    <?php endforeach; ?>
                 </div>
 
-                <button class="auth-submit" type="submit">Create character</button>
+                <div class="starting-stats" aria-label="Starting bonuses">
+                    <span>Level 1</span>
+                    <span>50 Gold</span>
+                    <span>2 Health Potions</span>
+                    <span>Glow Wisp Companion</span>
+                </div>
+
+                <button class="auth-submit" type="submit">Begin Adventure</button>
             </form>
         </section>
     </main>

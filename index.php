@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 $loggedIn = isLoggedIn();
+$loggedOut = !$loggedIn && (($_GET['logged_out'] ?? '') === '1');
 ?>
 <!doctype html>
 <html lang="en">
@@ -24,6 +25,7 @@ $loggedIn = isLoggedIn();
                 <a href="#game">Features</a>
                 <a href="#realms">Realms</a>
                 <a href="#controls">Controls</a>
+                <a href="leaderboard.php">Legends</a>
                 <?php if ($loggedIn): ?>
                     <a href="character/dashboard.php">Dashboard</a>
                     <a href="game/index.php">World</a>
@@ -37,6 +39,16 @@ $loggedIn = isLoggedIn();
                 <?= $loggedIn ? 'Continue' : 'Play now' ?>
             </a>
         </header>
+
+        <?php if ($loggedOut): ?>
+            <div class="status-banner" id="logout-banner" role="status">
+                <div class="status-banner-content">
+                    <span>You have been logged out safely.</span>
+                    <a class="status-banner-link" href="login.php">Log in again</a>
+                </div>
+                <button class="status-banner-close" type="button" id="logout-banner-close" aria-label="Dismiss notification">&times;</button>
+            </div>
+        <?php endif; ?>
 
         <main>
             <section class="hero" id="enter">
@@ -138,5 +150,23 @@ $loggedIn = isLoggedIn();
             </section>
         </main>
     </div>
+    <?php if ($loggedOut): ?>
+        <script>
+            (() => {
+                const banner = document.getElementById('logout-banner');
+                const closeBtn = document.getElementById('logout-banner-close');
+                if (closeBtn && banner) {
+                    closeBtn.addEventListener('click', () => {
+                        banner.hidden = true;
+                        if (window.history && window.history.replaceState) {
+                            const url = new URL(window.location.href);
+                            url.searchParams.delete('logged_out');
+                            window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+                        }
+                    });
+                }
+            })();
+        </script>
+    <?php endif; ?>
 </body>
 </html>

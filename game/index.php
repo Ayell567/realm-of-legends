@@ -18,7 +18,7 @@ if (!$player) {
     }
 
     http_response_code(500);
-    exit('Unable to load character progress. Import database/expansion.sql and reload.');
+    exit('Unable to load character progress. Import database/expansion.sql and database/evolution.sql, then reload.');
 }
 
 $characterId = (int) $player['id'];
@@ -49,23 +49,28 @@ $headlineQuest = gameActiveHeadlineQuest($questChain);
 $potion = gameLoadPotions($pdo, $characterId);
 $shopItems = gameLoadShopItems($pdo);
 $inventory = gameLoadInventory($pdo, $characterId);
+$unlockedCompanions = gameSyncCompanions($pdo, $player, $discoveredMapIds, $solvedPuzzles, $defeatedMonsterIds);
+$unlockedAchievements = gameSyncAchievements($pdo, $player, $discoveredMapIds, $solvedPuzzles, $defeatedMonsterIds, $inventory);
+$bestiary = gameLoadBestiary($pdo, $characterId, $allMonsters, $mapsById);
 $gameCsrfToken = csrfToken('game_csrf_token');
 
 $maxHp = max(1, (int) $player['max_hp']);
 $hp = max(0, min($maxHp, (int) $player['hp']));
+$maxMp = max(1, (int) ($player['max_mp'] ?? 60));
+$mp = max(0, min($maxMp, (int) ($player['mp'] ?? 60)));
 
 $activeBattle = $_SESSION['active_battle'] ?? null;
 if (
     !is_array($activeBattle) ||
     (int) ($activeBattle['character_id'] ?? 0) !== $characterId ||
-    (int) ($activeBattle['map_id'] ?? 0) !== $currentMapId ||
+    ((empty($activeBattle['is_rift'])) && (int) ($activeBattle['map_id'] ?? 0) !== $currentMapId) ||
     (int) ($activeBattle['monster_xp_reward'] ?? 0) <= 0
 ) {
     unset($_SESSION['active_battle']);
     $activeBattle = null;
 }
 
-// Sanitize puzzle hints/nodes for client rendering without exposing riddle answerIndex or sequence solution arrays!
+// Sanitize puzzle hints/nodes for client rendering without exposing answerIndex or sequence solution arrays
 $clientPuzzles = [];
 foreach (worldPuzzles() as $key => $pz) {
     $clientPuzzles[$key] = [
@@ -84,24 +89,14 @@ foreach (worldPuzzles() as $key => $pz) {
     ];
 }
 
+$playerState = array_merge(gamePlayerState($player, (int) $potion['quantity']), [
+    'id' => $characterId,
+    'x' => (float) $player['pos_x'],
+    'y' => (float) $player['pos_y'],
+]);
+
 $gameData = [
-    'player' => [
-        'id' => $characterId,
-        'x' => (float) $player['pos_x'],
-        'y' => (float) $player['pos_y'],
-        'name' => $player['name'],
-        'level' => (int) $player['level'],
-        'hp' => $hp,
-        'maxHp' => $maxHp,
-        'baseMaxHp' => (int) $player['base_max_hp'],
-        'baseAttack' => (int) $player['base_attack'],
-        'baseDefence' => (int) $player['base_defence'],
-        'attack' => (int) $player['attack'],
-        'defence' => (int) $player['defence'],
-        'xp' => (int) $player['xp'],
-        'xpToNextLevel' => max(100, (int) $player['level'] * 100),
-        'gold' => (int) $player['gold'],
-    ],
+    'player' => $playerState,
     'map' => [
         'id' => $currentMapId,
         'name' => $currentMap['name'],
@@ -120,6 +115,17 @@ $gameData = [
     'npcs' => worldNpcs(),
     'puzzles' => array_values($clientPuzzles),
     'treasures' => array_values(worldTreasures()),
+    'classes' => evolutionClasses(),
+    'talents' => evolutionTalents(),
+    'companions' => evolutionCompanions(),
+    'runes' => evolutionRunes(),
+    'affixes' => evolutionAffixes(),
+    'rarities' => evolutionRarityMultipliers(),
+    'alchemyRecipes' => evolutionAlchemyRecipes(),
+    'achievements' => evolutionAchievements(),
+    'unlockedCompanions' => $unlockedCompanions,
+    'unlockedAchievements' => $unlockedAchievements,
+    'bestiary' => $bestiary,
     'discoveredMapIds' => $discoveredMapIds,
     'solvedPuzzles' => $solvedPuzzles,
     'openedTreasures' => $openedTreasures,
@@ -137,11 +143,18 @@ $gameData = [
     ],
     'csrfToken' => $gameCsrfToken,
     'activeBattle' => $activeBattle ? [
+        'isRift' => !empty($activeBattle['is_rift']),
+        'riftFloor' => (int) ($activeBattle['rift_floor'] ?? 0),
         'monsterId' => (int) ($activeBattle['monster_id'] ?? 1),
         'monsterName' => (string) ($activeBattle['monster_name'] ?? 'Monster'),
         'slimeIndex' => (int) ($activeBattle['slime_index'] ?? -1),
         'monsterHp' => (int) $activeBattle['monster_hp'],
         'monsterMaxHp' => (int) ($activeBattle['monster_max_hp'] ?? $activeBattle['monster_hp']),
+        'weakness' => $activeBattle['monster_weakness'] ?? null,
+        'mastered' => !empty($activeBattle['species_mastered']),
+        'statuses' => (object) ($activeBattle['monster_statuses'] ?? []),
+        'playerBarrier' => (int) ($activeBattle['player_barrier'] ?? 0),
+        'playerFuryTurns' => (int) ($activeBattle['player_fury_turns'] ?? 0),
         'intent' => (string) ($activeBattle['enemy_intent'] ?? 'normal'),
         'powerStrikeCooldown' => (int) ($activeBattle['power_strike_cooldown'] ?? 0),
     ] : null,
@@ -163,9 +176,9 @@ $gameData = [
 
         <header class="game-hud">
             <div class="hud-identity">
-                <span class="hud-kicker">Adventurer</span>
+                <span class="hud-kicker" id="hud-title-class"><?= e($playerState['activeTitle']) ?> · <?= e($playerState['className']) ?></span>
                 <strong><?= e($player['name']) ?></strong>
-                <span class="hud-level" id="hud-level">Level <?= (int) $player['level'] ?></span>
+                <span class="hud-level" id="hud-level">Lv. <?= (int) $player['level'] ?></span>
             </div>
 
             <div class="hud-vitals">
@@ -174,16 +187,29 @@ $gameData = [
                      id="hud-hp-meter" aria-valuemax="<?= $maxHp ?>" aria-valuenow="<?= $hp ?>">
                     <span id="hud-hp-bar" style="width: <?= (int) round(($hp / $maxHp) * 100) ?>%"></span>
                 </div>
+                <div class="vital-labels vital-labels-mp"><span>MP</span><span id="hud-mp-text"><?= $mp ?> / <?= $maxMp ?></span></div>
+                <div class="mp-track" role="meter" aria-label="Mana" aria-valuemin="0"
+                     id="hud-mp-meter" aria-valuemax="<?= $maxMp ?>" aria-valuenow="<?= $mp ?>">
+                    <span id="hud-mp-bar" style="width: <?= (int) round(($mp / $maxMp) * 100) ?>%"></span>
+                </div>
             </div>
+
             <div class="hud-resource"><span>XP</span><strong id="hud-xp"><?= (int) $player['xp'] ?></strong></div>
             <div class="hud-resource"><span>Gold</span><strong id="hud-gold"><?= (int) $player['gold'] ?></strong></div>
+
             <div class="hud-actions">
                 <span class="save-indicator" id="save-indicator" role="status" aria-live="polite" hidden>Saved</span>
                 <button class="hud-inventory-button" id="worldmap-toggle" type="button">Atlas <kbd>Tab</kbd></button>
-                <button class="hud-inventory-button" id="quests-toggle" type="button">Quests <kbd>Q</kbd></button>
+                <button class="hud-inventory-button" id="hero-toggle" type="button">
+                    Hero <kbd>K</kbd><span class="talent-dot" id="talent-dot" <?= $playerState['talentPoints'] > 0 ? '' : 'hidden' ?>></span>
+                </button>
                 <button class="hud-inventory-button" id="forge-toggle" type="button">Forge <kbd>F</kbd></button>
+                <button class="hud-inventory-button" id="rift-toggle" type="button">Rift <kbd>R</kbd></button>
+                <button class="hud-inventory-button" id="bestiary-toggle" type="button">Bestiary <kbd>B</kbd></button>
+                <button class="hud-inventory-button" id="quests-toggle" type="button">Quests <kbd>Q</kbd></button>
                 <button class="hud-inventory-button" id="inventory-toggle" type="button">Pack <kbd>I</kbd></button>
-                <button class="hud-sound-button" id="sound-toggle" type="button" aria-pressed="false">Mute</button>
+                <button class="hud-sound-button" id="bgm-toggle" type="button" aria-pressed="false">BGM</button>
+                <button class="hud-sound-button" id="sound-toggle" type="button" aria-pressed="false">SFX</button>
                 <a class="hud-back" href="../character/dashboard.php">Dashboard</a>
             </div>
         </header>
@@ -191,7 +217,7 @@ $gameData = [
         <section class="world-panel" aria-labelledby="world-title">
             <div class="world-heading">
                 <div>
-                    <span class="hud-kicker" id="world-region"><?= e($currentMap['region']) ?> · <span id="discovery-counter"><?= count($discoveredMapIds) ?>/<?= count($mapsById) ?> Realms Discovered</span></span>
+                    <span class="hud-kicker" id="world-region"><?= e($currentMap['region']) ?> · <?= count($discoveredMapIds) ?>/<?= count($mapsById) ?> Realms Discovered</span>
                     <h1 id="world-title"><?= e($currentMap['name']) ?></h1>
                 </div>
                 <span class="world-coordinate" id="world-coordinate" aria-live="polite"></span>
@@ -209,6 +235,14 @@ $gameData = [
                 </canvas>
                 <div class="map-transition" id="map-transition" aria-hidden="true"></div>
                 <div class="trap-flash" id="trap-flash" aria-hidden="true"></div>
+
+                <!-- Boss Entrance Cutscene Banner -->
+                <div class="boss-banner" id="boss-banner" role="alert" aria-live="assertive" hidden>
+                    <span class="boss-banner-kicker">Region Sovereign Approaches</span>
+                    <h2 id="boss-banner-title">BOSS</h2>
+                    <p id="boss-banner-sub"></p>
+                </div>
+
                 <div class="interaction-prompt" id="interaction-prompt" hidden>
                     <span>Press</span> <kbd>E</kbd> <span>to interact</span>
                 </div>
@@ -236,7 +270,11 @@ $gameData = [
                         <div class="battle-heading">
                             <span class="dialogue-kicker" id="battle-kicker">Turn-based encounter</span>
                             <h2 id="battle-title">A monster attacks!</h2>
-                            <span class="battle-intent-badge" id="battle-intent-badge" hidden></span>
+                            <div class="battle-badges-row">
+                                <span class="battle-intent-badge" id="battle-intent-badge" hidden></span>
+                                <span class="battle-weakness-badge" id="battle-monster-weakness" hidden></span>
+                                <span class="battle-combo-flash" id="battle-combo-flash" hidden></span>
+                            </div>
                         </div>
                         <div class="battle-combatants">
                             <div class="combatant" id="player-combatant">
@@ -245,6 +283,12 @@ $gameData = [
                                     <span id="battle-player-hp-text"></span>
                                 </div>
                                 <div class="battle-hp-track"><span id="battle-player-hp-bar"></span></div>
+                                <div class="battle-mp-track"><span id="battle-player-mp-bar"></span></div>
+                                <div class="combatant-meta">
+                                    <span id="battle-player-mp-text" class="mp-mini-label"></span>
+                                    <span id="battle-player-barrier" class="status-chip is-barrier" hidden></span>
+                                    <span id="battle-player-fury" class="status-chip is-fury" hidden></span>
+                                </div>
                                 <span class="floating-feedback damage-feedback" id="player-damage-float" aria-hidden="true"></span>
                                 <span class="floating-feedback heal-feedback" id="player-heal-float" aria-hidden="true"></span>
                             </div>
@@ -255,10 +299,17 @@ $gameData = [
                                     <span id="battle-monster-hp-text"></span>
                                 </div>
                                 <div class="battle-hp-track monster-hp-track"><span id="battle-monster-hp-bar"></span></div>
+                                <div class="combatant-meta" id="battle-monster-statuses"></div>
                                 <span class="floating-feedback damage-feedback" id="monster-damage-float" aria-hidden="true"></span>
                             </div>
                         </div>
                         <p class="battle-log" id="battle-log" aria-live="polite">Choose your action.</p>
+
+                        <div class="battle-skills-row" id="battle-skills-row">
+                            <button type="button" class="battle-action battle-skill" id="battle-skill-1">Skill 1</button>
+                            <button type="button" class="battle-action battle-skill" id="battle-skill-2">Skill 2</button>
+                        </div>
+
                         <div class="battle-actions battle-actions-5">
                             <button type="button" class="battle-action battle-attack" id="battle-attack">Attack</button>
                             <button type="button" class="battle-action battle-power" id="battle-power">Power Strike</button>
@@ -267,6 +318,9 @@ $gameData = [
                                 Potion <span id="battle-potion-count"></span>
                             </button>
                             <button type="button" class="battle-action battle-run" id="battle-run">Run</button>
+                        </div>
+                        <div class="battle-rift-next" id="battle-rift-next" hidden>
+                            <button type="button" class="item-action" id="rift-next-floor-btn">Continue to Next Rift Floor →</button>
                         </div>
                     </div>
                 </section>
@@ -282,12 +336,12 @@ $gameData = [
                             </div>
                             <div class="feature-modal-tools">
                                 <span>Gold: <strong id="shop-gold"><?= (int) $player['gold'] ?></strong></span>
-                                <button class="item-action" id="shop-open-forge" type="button">Go to Forge</button>
+                                <button class="item-action" id="shop-open-forge" type="button">Forge / Alchemy</button>
                                 <button class="dialogue-close" id="shop-close" type="button"
                                         aria-label="Close shop">&times;</button>
                             </div>
                         </div>
-                        <p class="feature-modal-intro">Equipment is purchased once—no duplicate clutter! Upgrade owned gear up to +10 at the Blacksmith Forge.</p>
+                        <p class="feature-modal-intro">Equipment is bought once—upgrade, enchant with Runestones, and brew potions at the Forge!</p>
                         <div class="shop-filter-tabs" id="shop-filter-tabs">
                             <button type="button" class="filter-tab is-active" data-filter="all">All</button>
                             <button type="button" class="filter-tab" data-filter="potion">Potions</button>
@@ -300,14 +354,14 @@ $gameData = [
                     </div>
                 </section>
 
-                <!-- Blacksmith Upgrade Forge Modal -->
+                <!-- Blacksmith Upgrade Forge, Runestone Enchanting & Alchemy Modal -->
                 <section class="feature-modal" id="forge-overlay" role="dialog"
                          aria-labelledby="forge-title" aria-modal="true" hidden>
-                    <div class="feature-modal-card">
+                    <div class="feature-modal-card feature-modal-wide">
                         <div class="feature-modal-heading">
                             <div>
-                                <span class="dialogue-kicker">Master Tempering (+1 to +10)</span>
-                                <h2 id="forge-title">Blacksmith Forge</h2>
+                                <span class="dialogue-kicker">Temper · Enchant · Alchemy</span>
+                                <h2 id="forge-title">Blacksmith Forge &amp; Cauldron</h2>
                             </div>
                             <div class="feature-modal-tools">
                                 <span>Gold: <strong id="forge-gold"><?= (int) $player['gold'] ?></strong></span>
@@ -315,8 +369,38 @@ $gameData = [
                                         aria-label="Close forge">&times;</button>
                             </div>
                         </div>
-                        <p class="feature-modal-intro" id="forge-intro">Temper your weapons, shields, armor, and relics. Upgrades +1 to +3 require Gold; +4 to +10 infuse monster materials.</p>
+                        <div class="shop-filter-tabs" id="forge-tabs">
+                            <button type="button" class="filter-tab is-active" data-forge-tab="upgrade">Upgrade (+1..+10)</button>
+                            <button type="button" class="filter-tab" data-forge-tab="enchant">Runestone Enchant</button>
+                            <button type="button" class="filter-tab" data-forge-tab="alchemy">Alchemy Cauldron</button>
+                        </div>
+                        <p class="feature-modal-intro" id="forge-intro"></p>
                         <div class="inventory-items" id="forge-items"></div>
+                    </div>
+                </section>
+
+                <!-- Hero Hub Modal (Skill Tree, Classes, Companions, Achievements & Titles) -->
+                <section class="feature-modal" id="hero-overlay" role="dialog"
+                         aria-labelledby="hero-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card feature-modal-wide">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker" id="hero-kicker">Specialization &amp; Legacy</span>
+                                <h2 id="hero-title">Hero Hall</h2>
+                            </div>
+                            <div class="feature-modal-tools">
+                                <span id="hero-talent-points">Points: <strong>0</strong></span>
+                                <button class="dialogue-close" id="hero-close" type="button"
+                                        aria-label="Close hero hall">&times;</button>
+                            </div>
+                        </div>
+                        <div class="shop-filter-tabs" id="hero-tabs">
+                            <button type="button" class="filter-tab is-active" data-hero-tab="talents">Skill Tree</button>
+                            <button type="button" class="filter-tab" data-hero-tab="classes">Class Awakening</button>
+                            <button type="button" class="filter-tab" data-hero-tab="companions">Companions</button>
+                            <button type="button" class="filter-tab" data-hero-tab="achievements">Achievements &amp; Titles</button>
+                        </div>
+                        <div id="hero-content"></div>
                     </div>
                 </section>
 
@@ -337,20 +421,67 @@ $gameData = [
                     </div>
                 </section>
 
-                <!-- World Atlas & Waystone Fast-Travel Modal -->
+                <!-- Graphical Parchment World Atlas & Waystone Fast-Travel Modal -->
                 <section class="feature-modal" id="worldmap-overlay" role="dialog"
                          aria-labelledby="worldmap-title" aria-modal="true" hidden>
                     <div class="feature-modal-card feature-modal-wide">
                         <div class="feature-modal-heading">
                             <div>
-                                <span class="dialogue-kicker">9 Regions · 54 Maps · Waystone Network</span>
+                                <span class="dialogue-kicker">9 Regions · 54 Maps · Interactive Atlas</span>
                                 <h2 id="worldmap-title">Kingdom World Atlas</h2>
                             </div>
                             <button class="dialogue-close" id="worldmap-close" type="button"
                                     aria-label="Close world atlas">&times;</button>
                         </div>
                         <p class="feature-modal-intro" id="worldmap-summary"></p>
+                        <div class="atlas-canvas-wrap">
+                            <canvas id="atlas-canvas" width="720" height="310" aria-label="Interactive world map"></canvas>
+                        </div>
                         <div class="atlas-regions" id="atlas-regions"></div>
+                    </div>
+                </section>
+
+                <!-- Monster Bestiary Modal -->
+                <section class="feature-modal" id="bestiary-overlay" role="dialog"
+                         aria-labelledby="bestiary-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card feature-modal-wide">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">40 Creatures · Species Mastery (+10% Damage)</span>
+                                <h2 id="bestiary-title">Monster Bestiary</h2>
+                            </div>
+                            <button class="dialogue-close" id="bestiary-close" type="button"
+                                    aria-label="Close bestiary">&times;</button>
+                        </div>
+                        <p class="feature-modal-intro">Master a species by slaying 3 (or 1 Boss) to gain +10% permanent damage against it.</p>
+                        <div class="bestiary-grid" id="bestiary-grid"></div>
+                    </div>
+                </section>
+
+                <!-- Endless Astral Rift Modal -->
+                <section class="feature-modal" id="rift-overlay" role="dialog"
+                         aria-labelledby="rift-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Infinite Scaling Endgame</span>
+                                <h2 id="rift-title">Endless Astral Rift</h2>
+                            </div>
+                            <button class="dialogue-close" id="rift-close" type="button"
+                                    aria-label="Close astral rift">&times;</button>
+                        </div>
+                        <div class="rift-card">
+                            <p id="rift-summary"></p>
+                            <div class="rift-controls">
+                                <label for="rift-floor-input">Choose Floor</label>
+                                <input id="rift-floor-input" type="number" min="1" value="1">
+                                <button type="button" class="item-action" id="rift-enter-btn">Enter Rift Battle</button>
+                            </div>
+                            <p class="feature-modal-intro">
+                                Every 5th floor spawns a Rift Sovereign Boss with guaranteed rare Forge Materials!
+                                Compare records on the <a class="inline-gold-link" href="../leaderboard.php">Hall of Legends</a>.
+                            </p>
+                        </div>
                     </div>
                 </section>
 
@@ -388,6 +519,30 @@ $gameData = [
                     </div>
                 </section>
 
+                <!-- Mysterious Shrine Event Modal -->
+                <section class="feature-modal" id="shrine-overlay" role="dialog"
+                         aria-labelledby="shrine-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Random World Event</span>
+                                <h2 id="shrine-title">Shrine of Fortune</h2>
+                            </div>
+                            <button class="dialogue-close" id="shrine-close" type="button"
+                                    aria-label="Close shrine">&times;</button>
+                        </div>
+                        <p class="feature-modal-intro">A radiant altar hums with ancient energy. Choose your offering:</p>
+                        <div class="shrine-choices">
+                            <button type="button" class="puzzle-node-btn" id="shrine-blessing-btn">
+                                ✨ Pray for Blessing<br><small>Restore 100% HP &amp; MP</small>
+                            </button>
+                            <button type="button" class="puzzle-node-btn" id="shrine-sacrifice-btn">
+                                🩸 Blood Pact<br><small>Pay 22% HP for Gold &amp; 2× Materials</small>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- Final Victory Modal -->
                 <section class="victory-overlay" id="victory-overlay" role="dialog"
                          aria-labelledby="victory-title" aria-modal="true" hidden>
@@ -404,6 +559,7 @@ $gameData = [
                             <button class="victory-continue" id="continue-exploring" type="button">
                                 Continue Exploring
                             </button>
+                            <a href="../leaderboard.php">Hall of Legends</a>
                             <a href="../character/dashboard.php">Return to Dashboard</a>
                         </div>
                     </div>
@@ -413,9 +569,13 @@ $gameData = [
             <p class="game-status" id="game-status" role="status" aria-live="polite" hidden></p>
             <ul class="control-legend" aria-label="Game controls">
                 <li><kbd>WASD / Arrows</kbd><span>Move</span></li>
-                <li><kbd>E</kbd><span>NPC / Boss / Puzzle / Chest / Waystone</span></li>
-                <li><kbd>Tab</kbd><span>World Atlas &amp; Fast Travel</span></li>
-                <li><kbd>F</kbd><span>Forge</span></li>
+                <li><kbd>Space / Shift</kbd><span>Dash</span></li>
+                <li><kbd>E</kbd><span>Interact</span></li>
+                <li><kbd>Tab</kbd><span>Atlas</span></li>
+                <li><kbd>K</kbd><span>Hero / Skills</span></li>
+                <li><kbd>F</kbd><span>Forge / Alchemy</span></li>
+                <li><kbd>R</kbd><span>Rift</span></li>
+                <li><kbd>B</kbd><span>Bestiary</span></li>
                 <li><kbd>Q</kbd><span>Quests</span></li>
                 <li><kbd>I</kbd><span>Pack</span></li>
                 <li><kbd>M</kbd><span>Mute</span></li>

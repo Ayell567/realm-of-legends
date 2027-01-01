@@ -8,7 +8,8 @@
             speckle: "rgba(207, 209, 128, 0.2)",
             pathOuter: "#806743",
             pathInner: "#b69a6a",
-            particle: "rgba(255, 238, 165, 0.45)"
+            particle: "rgba(255, 238, 165, 0.45)",
+            darkness: 0.06
         },
         meadow: {
             bg: "#5d8b4c",
@@ -16,7 +17,8 @@
             speckle: "rgba(244, 224, 126, 0.28)",
             pathOuter: "#876d47",
             pathInner: "#c0a372",
-            particle: "rgba(255, 245, 178, 0.5)"
+            particle: "rgba(255, 245, 178, 0.5)",
+            darkness: 0.04
         },
         forest: {
             bg: "#263e32",
@@ -24,7 +26,8 @@
             speckle: "rgba(151, 177, 101, 0.16)",
             pathOuter: "#614e38",
             pathInner: "#8c7451",
-            particle: "rgba(176, 242, 138, 0.48)"
+            particle: "rgba(176, 242, 138, 0.48)",
+            darkness: 0.16
         },
         ruins: {
             bg: "#24232b",
@@ -33,7 +36,8 @@
             pathOuter: "#292a32",
             pathInner: "#4a4854",
             particle: "rgba(196, 170, 235, 0.3)",
-            grid: true
+            grid: true,
+            darkness: 0.30
         },
         frost: {
             bg: "#88a7bc",
@@ -41,7 +45,8 @@
             speckle: "rgba(255, 255, 255, 0.35)",
             pathOuter: "#5e788c",
             pathInner: "#bdd4e3",
-            particle: "rgba(255, 255, 255, 0.72)"
+            particle: "rgba(255, 255, 255, 0.72)",
+            darkness: 0.06
         },
         desert: {
             bg: "#b88d52",
@@ -49,7 +54,8 @@
             speckle: "rgba(255, 235, 185, 0.25)",
             pathOuter: "#8f6938",
             pathInner: "#dec089",
-            particle: "rgba(255, 226, 162, 0.45)"
+            particle: "rgba(255, 226, 162, 0.45)",
+            darkness: 0.05
         },
         swamp: {
             bg: "#26362c",
@@ -57,7 +63,8 @@
             speckle: "rgba(136, 199, 110, 0.18)",
             pathOuter: "#3d3729",
             pathInner: "#5d563f",
-            particle: "rgba(148, 235, 112, 0.48)"
+            particle: "rgba(148, 235, 112, 0.48)",
+            darkness: 0.24
         },
         clockwork: {
             bg: "#342d26",
@@ -66,7 +73,8 @@
             pathOuter: "#5c4932",
             pathInner: "#8a6f4b",
             particle: "rgba(255, 206, 112, 0.5)",
-            grid: true
+            grid: true,
+            darkness: 0.18
         },
         volcanic: {
             bg: "#321f22",
@@ -75,7 +83,8 @@
             pathOuter: "#26171a",
             pathInner: "#593836",
             particle: "rgba(255, 118, 56, 0.65)",
-            grid: true
+            grid: true,
+            darkness: 0.26
         },
         astral: {
             bg: "#17142b",
@@ -84,8 +93,27 @@
             pathOuter: "#352c61",
             pathInner: "#5c4f99",
             particle: "rgba(196, 226, 255, 0.75)",
-            grid: true
+            grid: true,
+            darkness: 0.24
         }
+    };
+
+    const ELEMENT_COLORS = {
+        fire: "#ff783f",
+        frost: "#7ce0ff",
+        poison: "#80e86e",
+        lightning: "#ffe366",
+        astral: "#c99aff",
+        none: "#dedbd2"
+    };
+
+    const TIER_COLORS = {
+        1: "#a99e8d",
+        2: "#b7c4cf",
+        3: "#76d4ff",
+        4: "#f2c14e",
+        5: "#e88b5a",
+        6: "#d09cff"
     };
 
     function createRenderer(context, world) {
@@ -123,7 +151,6 @@
         }
 
         function drawPondAndVillageHub(time) {
-            // Pond
             context.save();
             context.fillStyle = "#384c3c";
             context.beginPath();
@@ -134,7 +161,6 @@
             context.roundRect(pond.x + 7, pond.y + 7, pond.width - 14, pond.height - 14, 30);
             context.fill();
 
-            // Elder's Hall
             context.fillStyle = "rgba(31, 40, 31, 0.26)";
             context.fillRect(house.x + 8, house.y + 46, house.width, house.height - 32);
             context.fillStyle = "#c7ae7b";
@@ -156,7 +182,6 @@
             context.fillStyle = "#49392d";
             context.fillRect(house.x + 70, house.y + 86, 28, 34);
 
-            // Garrick's Forge Brazier & Anvil
             const glow = 0.7 + Math.sin(time / 160) * 0.25;
             context.fillStyle = "#3b3533";
             context.fillRect(forgeAnvil.x - 4, forgeAnvil.y - 6, 56, 38);
@@ -211,7 +236,6 @@
                 return;
             }
 
-            // Natural biome props (trees, snow pines, desert palms/obelisks, swamp willows)
             context.fillStyle = "rgba(12, 20, 16, 0.32)";
             context.beginPath();
             context.ellipse(x + 2, y + 25, 20, 10, 0, 0, Math.PI * 2);
@@ -219,7 +243,6 @@
 
             if (biome === "desert") {
                 if (prop.variant === 0) {
-                    // Sandstone mini-obelisk
                     context.fillStyle = "#a37b45";
                     context.beginPath();
                     context.moveTo(x - 12, y + 24);
@@ -232,7 +255,6 @@
                     context.fillStyle = "#f2cf7e";
                     context.fillRect(x - 2, y - 8, 4, 14);
                 } else {
-                    // Oasis palm / desert cactus
                     context.fillStyle = "#7a5b3a";
                     context.fillRect(x - 4, y - 4, 8, 28);
                     context.fillStyle = "#4d7d44";
@@ -245,7 +267,6 @@
                 }
             } else if (biome === "frost") {
                 if (prop.variant === 0) {
-                    // Ice crystal spire
                     context.fillStyle = "#bfe8ff";
                     context.beginPath();
                     context.moveTo(x - 13, y + 22);
@@ -256,7 +277,6 @@
                     context.fillStyle = "#ffffff";
                     context.fillRect(x - 2, y - 14, 4, 24);
                 } else {
-                    // Snow-laden pine
                     context.fillStyle = "#4d3e33";
                     context.fillRect(x - 4, y + 4, 8, 22);
                     context.fillStyle = "#35585c";
@@ -314,9 +334,9 @@
             context.save();
             context.shadowColor = flameColor;
             context.shadowBlur = 18 + flicker * 4;
-            context.fillStyle = "rgba(240, 155, 82, 0.12)";
+            context.fillStyle = "rgba(240, 155, 82, 0.14)";
             context.beginPath();
-            context.arc(x, y - 8, 26 + flicker * 2, 0, Math.PI * 2);
+            context.arc(x, y - 8, 30 + flicker * 2, 0, Math.PI * 2);
             context.fill();
             context.shadowBlur = 0;
             context.fillStyle = "#61503d";
@@ -421,6 +441,64 @@
             context.font = "bold 9px Arial, sans-serif";
             context.textAlign = "center";
             context.fillText(opened ? "OPENED" : "Treasure Chest", chest.x, chest.y - 16);
+            context.restore();
+        }
+
+        function drawWorldEvents(time, worldEvent) {
+            if (!worldEvent || worldEvent.claimed) return;
+            const { type, x, y } = worldEvent;
+            context.save();
+
+            if (type === "treasure_goblin") {
+                const hop = Math.abs(Math.sin(time / 120)) * 5;
+                context.fillStyle = "rgba(15, 15, 8, 0.45)";
+                context.beginPath();
+                context.ellipse(x, y + 12, 16, 6, 0, 0, Math.PI * 2);
+                context.fill();
+
+                context.shadowColor = "#ffd95c";
+                context.shadowBlur = 16;
+                context.fillStyle = "#d99f26";
+                context.beginPath();
+                context.arc(x - 6, y - 2 - hop, 10, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#5d8c3e";
+                context.beginPath();
+                context.arc(x + 3, y - hop, 9, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#fff199";
+                context.fillRect(x + 1, y - 3 - hop, 3, 2);
+                context.fillRect(x + 6, y - 3 - hop, 3, 2);
+                context.shadowBlur = 0;
+
+                context.fillStyle = "#ffe580";
+                context.font = "bold 9px Arial, sans-serif";
+                context.textAlign = "center";
+                context.fillText("★ Treasure Goblin!", x, y - 21 - hop);
+            } else if (type === "fortune_shrine") {
+                const glow = 0.75 + (Math.sin(time / 240) + 1) * 0.14;
+                context.shadowColor = "#ffe896";
+                context.shadowBlur = 20 * glow;
+                context.strokeStyle = "#f2d67c";
+                context.lineWidth = 2.5;
+                context.beginPath();
+                context.ellipse(x, y + 10, 22, 10, 0, 0, Math.PI * 2);
+                context.stroke();
+
+                context.fillStyle = "#e8e0cf";
+                context.fillRect(x - 10, y - 16, 20, 24);
+                context.fillStyle = "#ffdf73";
+                context.beginPath();
+                context.arc(x, y - 22 + Math.sin(time / 300) * 3, 6, 0, Math.PI * 2);
+                context.fill();
+                context.shadowBlur = 0;
+
+                context.fillStyle = "#fff4cc";
+                context.font = "bold 9px Arial, sans-serif";
+                context.textAlign = "center";
+                context.fillText("Shrine of Fortune", x, y - 34);
+            }
+
             context.restore();
         }
 
@@ -607,7 +685,6 @@
                 context.shadowBlur = 0;
             }
 
-            // AI State Telegraph (`!` when alerted / lunging)
             if (enemy.alerted) {
                 context.fillStyle = "#ffcf56";
                 context.font = "bold 13px Arial, sans-serif";
@@ -635,55 +712,167 @@
             context.restore();
         }
 
-        function drawMiniMap(layout, player, enemies, openedTreasures, solvedPuzzles) {
-            const mw = 112;
-            const mh = 84;
+        function drawCompanion(time, companionState) {
+            if (!companionState || !companionState.key) return;
+            const { key, x, y } = companionState;
+            const hover = Math.sin(time / 220) * 3.5;
+
+            context.save();
+            if (key === "wisp") {
+                context.shadowColor = "#7ff7c8";
+                context.shadowBlur = 16;
+                context.fillStyle = "#a3ffda";
+                context.beginPath();
+                context.arc(x, y - 6 + hover, 6, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#ffffff";
+                context.beginPath();
+                context.arc(x - 1.5, y - 7.5 + hover, 2.2, 0, Math.PI * 2);
+                context.fill();
+            } else if (key === "wolf") {
+                context.fillStyle = "rgba(10, 18, 24, 0.35)";
+                context.beginPath();
+                context.ellipse(x, y + 6, 9, 4, 0, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#ccebff";
+                context.beginPath();
+                context.ellipse(x, y, 9, 6, 0, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#6cc8ff";
+                context.fillRect(x - 4, y - 2, 2.5, 2);
+                context.fillRect(x + 2, y - 2, 2.5, 2);
+            } else if (key === "owl") {
+                const flap = Math.sin(time / 120) * 4;
+                context.fillStyle = "#cfa042";
+                context.beginPath();
+                context.ellipse(x, y - 10 + hover, 7, 6, 0, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#f2cb6d";
+                context.fillRect(x - 12, y - 12 + hover + flap * 0.4, 6, 3);
+                context.fillRect(x + 6, y - 12 + hover - flap * 0.4, 6, 3);
+                context.fillStyle = "#7cf0ff";
+                context.fillRect(x - 3, y - 12 + hover, 2, 2);
+                context.fillRect(x + 1, y - 12 + hover, 2, 2);
+            } else if (key === "drake") {
+                context.shadowColor = "#ff783f";
+                context.shadowBlur = 12;
+                context.fillStyle = "#b83d27";
+                context.beginPath();
+                context.ellipse(x, y - 6 + hover, 8, 6.5, 0, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#ffd15c";
+                context.beginPath();
+                context.arc(x - 9, y - 5 + hover, 3, 0, Math.PI * 2);
+                context.fill();
+                context.fillRect(x + 2, y - 9 + hover, 2.5, 2);
+            }
+            context.restore();
+        }
+
+        function drawAtmosphereAndLighting(time, layout, player, companionState) {
+            const palette = BIOME_PALETTES[layout.biome] || BIOME_PALETTES.meadow;
+            // Subtle living Day/Night cycle for outdoor regions, persistent mood for dungeons
+            const dayWave = (Math.sin(time / 22000) + 1) * 0.5;
+            const alpha = Math.min(0.32, (palette.darkness || 0.06) + dayWave * 0.09);
+            if (alpha <= 0.02) return;
+
+            context.save();
+            const isIndoor = ["ruins", "volcanic", "astral", "clockwork"].includes(layout.biome);
+            context.fillStyle = isIndoor
+                ? `rgba(10, 8, 22, ${alpha})`
+                : `rgba(18, 26, 48, ${alpha * 0.72})`;
+            context.fillRect(0, 0, width, height);
+
+            // Warm lantern glow pools around hero, torches, waystone & wisp
+            if (typeof context.createRadialGradient === "function") {
+                const addLight = (lx, ly, radius, color) => {
+                    const grad = context.createRadialGradient(lx, ly, 4, lx, ly, radius);
+                    grad.addColorStop(0, color);
+                    grad.addColorStop(1, "rgba(0,0,0,0)");
+                    context.fillStyle = grad;
+                    context.beginPath();
+                    context.arc(lx, ly, radius, 0, Math.PI * 2);
+                    context.fill();
+                };
+
+                context.globalCompositeOperation = "lighter";
+                addLight(player.x, player.y, companionState?.key === "wisp" ? 130 : 88, "rgba(255, 225, 165, 0.14)");
+                if (layout.waystone) {
+                    addLight(layout.waystone.x, layout.waystone.y - 6, 95, "rgba(110, 224, 255, 0.18)");
+                }
+                layout.torches.forEach((t) => addLight(t.x, t.y - 10, 85, "rgba(255, 165, 80, 0.16)"));
+            }
+            context.restore();
+        }
+
+        function drawFloatingTexts(floatingTexts) {
+            if (!Array.isArray(floatingTexts) || floatingTexts.length === 0) return;
+            context.save();
+            context.textAlign = "center";
+            floatingTexts.forEach((ft) => {
+                const lifeRatio = Math.max(0, 1 - ft.age / ft.maxAge);
+                context.globalAlpha = lifeRatio;
+                context.font = `bold ${ft.size || 13}px Arial, sans-serif`;
+                context.fillStyle = "#0e120f";
+                context.fillText(ft.text, ft.x + 1, ft.y + 1);
+                context.fillStyle = ft.color || "#ffe88a";
+                context.fillText(ft.text, ft.x, ft.y);
+            });
+            context.restore();
+        }
+
+        function drawMiniMap(layout, player, enemies, openedTreasures, solvedPuzzles, worldEvent, activeCompanion) {
+            const mw = 116;
+            const mh = 87;
             const mx = width - mw - 12;
             const my = 12;
             const sx = mw / width;
             const sy = mh / height;
+            const owlActive = activeCompanion === "owl";
 
             context.save();
-            context.fillStyle = "rgba(14, 19, 18, 0.76)";
-            context.strokeStyle = "rgba(212, 178, 106, 0.65)";
-            context.lineWidth = 1.5;
+            context.fillStyle = "rgba(14, 19, 18, 0.78)";
+            context.strokeStyle = owlActive ? "rgba(255, 210, 102, 0.9)" : "rgba(212, 178, 106, 0.65)";
+            context.lineWidth = owlActive ? 2 : 1.5;
             context.fillRect(mx, my, mw, mh);
             context.strokeRect(mx, my, mw, mh);
 
-            // Portals
             layout.portals.forEach((p) => {
                 context.fillStyle = "#f2d675";
                 context.fillRect(mx + p.x * sx - 2, my + p.y * sy - 2, 4, 4);
             });
-            // Waystone
             if (layout.waystone) {
                 context.fillStyle = "#6ee2ff";
-                context.fillRect(mx + layout.waystone.x * sx - 2, my + layout.waystone.y * sy - 2, 5, 5);
+                context.fillRect(mx + layout.waystone.x * sx - 2.5, my + layout.waystone.y * sy - 2.5, 5, 5);
             }
-            // NPCs
             layout.npcs.forEach((n) => {
                 context.fillStyle = "#86e38e";
                 context.fillRect(mx + n.x * sx - 2, my + n.y * sy - 2, 4, 4);
             });
-            // Unopened Chests & Unsolved Puzzles
             layout.treasures.forEach((c) => {
                 if (!openedTreasures.has(c.key)) {
                     context.fillStyle = "#ffb84d";
-                    context.fillRect(mx + c.x * sx - 2, my + c.y * sy - 2, 4, 4);
+                    const sz = owlActive ? 5.5 : 4;
+                    context.fillRect(mx + c.x * sx - sz / 2, my + c.y * sy - sz / 2, sz, sz);
                 }
             });
             layout.puzzles.forEach((pz) => {
                 if (!solvedPuzzles.has(pz.key)) {
                     context.fillStyle = "#d99bff";
-                    context.fillRect(mx + pz.x * sx - 2, my + pz.y * sy - 2, 4, 4);
+                    const sz = owlActive ? 5.5 : 4;
+                    context.fillRect(mx + pz.x * sx - sz / 2, my + pz.y * sy - sz / 2, sz, sz);
                 }
             });
-            // Enemies
+            if (worldEvent && !worldEvent.claimed) {
+                context.fillStyle = worldEvent.type === "treasure_goblin" ? "#ffe966" : "#fff5cf";
+                context.beginPath();
+                context.arc(mx + worldEvent.x * sx, my + worldEvent.y * sy, 3.2, 0, Math.PI * 2);
+                context.fill();
+            }
             enemies.forEach((e) => {
                 context.fillStyle = e.isBoss ? "#ff4f6d" : "#e86f58";
                 context.fillRect(mx + e.x * sx - 1.5, my + e.y * sy - 1.5, 3, 3);
             });
-            // Player
             context.fillStyle = "#ffffff";
             context.beginPath();
             context.arc(mx + player.x * sx, my + player.y * sy, 2.8, 0, Math.PI * 2);
@@ -729,6 +918,7 @@
 
             layout.puzzles.forEach((pz) => drawPuzzleAltar(pz, state.solvedPuzzles.has(pz.key), time));
             layout.treasures.forEach((ch) => drawTreasureChest(ch, state.openedTreasures.has(ch.key), time));
+            drawWorldEvents(time, state.worldEvent);
             layout.npcs.forEach((npc) => drawNpc(npc, time));
 
             layout.portals.forEach((portal) => {
@@ -739,22 +929,75 @@
             });
 
             state.enemies.forEach((enemy) => drawEnemy(enemy, time));
+            drawCompanion(time, state.companionState);
             drawAmbientParticles(palette, time);
-            drawMiniMap(layout, state.player, state.enemies, state.openedTreasures, state.solvedPuzzles);
+            drawAtmosphereAndLighting(time, layout, state.player, state.companionState);
+            drawMiniMap(
+                layout,
+                state.player,
+                state.enemies,
+                state.openedTreasures,
+                state.solvedPuzzles,
+                state.worldEvent,
+                state.companionState?.key
+            );
         }
 
-        function drawPlayer(time, player, playerName) {
+        function drawPlayer(time, player, playerName, playerState = null, dashTrail = []) {
+            // Dash dust trail
+            if (Array.isArray(dashTrail) && dashTrail.length > 0) {
+                context.save();
+                dashTrail.forEach((p) => {
+                    context.globalAlpha = Math.max(0, 1 - p.age / p.maxAge) * 0.55;
+                    context.fillStyle = "#ffe8a6";
+                    context.beginPath();
+                    context.arc(p.x, p.y, 7 * (1 - p.age / p.maxAge) + 2, 0, Math.PI * 2);
+                    context.fill();
+                });
+                context.restore();
+            }
+
             const bob = player.moving ? Math.sin(player.walkTime * 13) * 2 : 0;
             const x = player.x;
             const y = player.y + bob;
+            const heroClass = playerState?.heroClass || "knight";
+            const tunicColor = {
+                knight: "#284538",
+                rogue: "#2b2838",
+                mage: "#293c69",
+                warden: "#2f5732"
+            }[heroClass] || "#284538";
 
             context.save();
+            // Dash cooldown ring under hero feet
+            if (player.dashCooldown > 0 && player.dashCooldownMax > 0) {
+                const ratio = 1 - (player.dashCooldown / player.dashCooldownMax);
+                context.strokeStyle = "rgba(126, 224, 255, 0.7)";
+                context.lineWidth = 2;
+                context.beginPath();
+                context.arc(x, player.y + 8, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+                context.stroke();
+            }
+
             context.fillStyle = "rgba(20, 28, 22, 0.38)";
             context.beginPath();
             context.ellipse(x, player.y + 10, 13, 6, 0, 0, Math.PI * 2);
             context.fill();
 
-            context.fillStyle = "#284538";
+            // Visible Equipped Shield (left hand)
+            const shieldVis = playerState?.shieldVisual;
+            if (shieldVis) {
+                context.fillStyle = TIER_COLORS[shieldVis.tier] || "#a99e8d";
+                context.strokeStyle = "#f2d47e";
+                context.lineWidth = 1.5;
+                context.beginPath();
+                context.roundRect(x - 16, y - 3, 9, 13, 3);
+                context.fill();
+                context.stroke();
+            }
+
+            // Hero body & head
+            context.fillStyle = tunicColor;
             context.beginPath();
             context.ellipse(x, y + 5, 10, 13, 0, 0, Math.PI * 2);
             context.fill();
@@ -767,20 +1010,51 @@
             context.arc(x, y - 10, 6, Math.PI, Math.PI * 2);
             context.fill();
 
+            // Visible Equipped Weapon (right hand)
+            const weapVis = playerState?.weaponVisual;
+            if (weapVis) {
+                const bladeColor = weapVis.element && weapVis.element !== "none"
+                    ? (ELEMENT_COLORS[weapVis.element] || "#e5e5e5")
+                    : (TIER_COLORS[weapVis.tier] || "#d4cfc4");
+                const swing = player.moving ? Math.sin(player.walkTime * 13) * 0.25 : 0;
+                context.save();
+                context.translate(x + 12, y + 1);
+                context.rotate(-0.45 + swing);
+                if (weapVis.element && weapVis.element !== "none") {
+                    context.shadowColor = bladeColor;
+                    context.shadowBlur = 10;
+                }
+                context.fillStyle = bladeColor;
+                const bladeLen = 14 + Math.min(8, (weapVis.tier || 1) * 1.4);
+                context.fillRect(-2, -bladeLen, 4, bladeLen);
+                context.fillStyle = "#c99a43";
+                context.fillRect(-5, -2, 10, 3);
+                context.restore();
+            }
+
             const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[player.facing] || [0, 1];
             context.fillStyle = "#f2d47e";
             context.beginPath();
-            context.arc(x + dir[0] * 15, y - 1 + dir[1] * 15, 3, 0, Math.PI * 2);
+            context.arc(x + dir[0] * 15, y - 1 + dir[1] * 15, 2.6, 0, Math.PI * 2);
             context.fill();
 
+            // Name & Title
+            const title = playerState?.activeTitle && playerState.activeTitle !== "Adventurer"
+                ? playerState.activeTitle
+                : "";
             context.fillStyle = "#fff5d9";
             context.font = "bold 11px Arial, sans-serif";
             context.textAlign = "center";
-            context.fillText(playerName, x, y - 23);
+            context.fillText(playerName, x, y - (title ? 31 : 23));
+            if (title) {
+                context.fillStyle = "#f2d179";
+                context.font = "italic 9px Georgia, serif";
+                context.fillText(`«${title}»`, x, y - 20);
+            }
             context.restore();
         }
 
-        return { drawWorld, drawPlayer };
+        return { drawWorld, drawPlayer, drawFloatingTexts };
     }
 
     window.RealmRenderer = Object.freeze({ createRenderer });

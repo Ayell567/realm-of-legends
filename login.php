@@ -4,8 +4,8 @@ require_once __DIR__ . '/config/database.php';
 
 $errors = [];
 $identifier = '';
-$success = $_SESSION['registration_success'] ?? '';
-unset($_SESSION['registration_success']);
+$success = $_SESSION['registration_success'] ?? ($_SESSION['password_reset_success'] ?? '');
+unset($_SESSION['registration_success'], $_SESSION['password_reset_success']);
 
 if (isLoggedIn()) {
     header('Location: character/dashboard.php');
@@ -106,6 +106,10 @@ $token = csrfToken();
 
                 <label for="password">Password</label>
                 <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+                <div class="auth-inline-row">
+                    <a class="auth-inline-link" href="reset_password.php">Forgot password?</a>
+                </div>
 
                 <button class="auth-submit" type="submit">Enter realm</button>
             </form>

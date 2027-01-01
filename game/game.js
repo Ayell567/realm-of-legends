@@ -28,9 +28,22 @@
     const dialogueHint = document.getElementById("npc-dialogue-hint");
     const dialogueActions = document.getElementById("npc-dialogue-actions");
 
+    const bossBanner = document.getElementById("boss-banner");
+    const bossBannerTitle = document.getElementById("boss-banner-title");
+    const bossBannerSub = document.getElementById("boss-banner-sub");
+
     const battleOverlay = document.getElementById("battle-overlay");
+    const battleKicker = document.getElementById("battle-kicker");
     const battleLog = document.getElementById("battle-log");
     const battleIntentBadge = document.getElementById("battle-intent-badge");
+    const battleWeaknessBadge = document.getElementById("battle-monster-weakness");
+    const battleComboFlash = document.getElementById("battle-combo-flash");
+    const battleMonsterStatuses = document.getElementById("battle-monster-statuses");
+    const battlePlayerBarrier = document.getElementById("battle-player-barrier");
+    const battlePlayerFury = document.getElementById("battle-player-fury");
+    const battleRiftNext = document.getElementById("battle-rift-next");
+    const skillBtn1 = document.getElementById("battle-skill-1");
+    const skillBtn2 = document.getElementById("battle-skill-2");
     const attackButton = document.getElementById("battle-attack");
     const powerStrikeButton = document.getElementById("battle-power");
     const defendButton = document.getElementById("battle-defend");
@@ -38,6 +51,8 @@
     const runButton = document.getElementById("battle-run");
 
     const soundToggle = document.getElementById("sound-toggle");
+    const bgmToggle = document.getElementById("bgm-toggle");
+    const talentDot = document.getElementById("talent-dot");
     const levelUpToast = document.getElementById("level-up-toast");
     const saveIndicator = document.getElementById("save-indicator");
     const treasureToast = document.getElementById("treasure-toast");
@@ -48,11 +63,17 @@
     const shopItemsElement = document.getElementById("shop-items");
     const forgeOverlay = document.getElementById("forge-overlay");
     const forgeItemsElement = document.getElementById("forge-items");
+    const heroOverlay = document.getElementById("hero-overlay");
+    const heroContentElement = document.getElementById("hero-content");
     const inventoryOverlay = document.getElementById("inventory-overlay");
     const inventoryItemsElement = document.getElementById("inventory-items");
     const worldmapOverlay = document.getElementById("worldmap-overlay");
+    const atlasCanvas = document.getElementById("atlas-canvas");
+    const bestiaryOverlay = document.getElementById("bestiary-overlay");
+    const riftOverlay = document.getElementById("rift-overlay");
     const questsOverlay = document.getElementById("quests-overlay");
     const puzzleOverlay = document.getElementById("puzzle-overlay");
+    const shrineOverlay = document.getElementById("shrine-overlay");
     const victoryOverlay = document.getElementById("victory-overlay");
 
     const { clamp, createWorldConfig } = window.RealmWorld;
@@ -67,8 +88,22 @@
         y: clamp(Number(gameData.player.y), 16, height - 16),
         facing: "down",
         moving: false,
-        walkTime: 0
+        walkTime: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        dashCooldownMax: 1.25,
+        dashDx: 0,
+        dashDy: 1
     };
+
+    const companionPos = {
+        x: player.x - 28,
+        y: player.y + 8
+    };
+
+    let dashTrail = [];
+    let floatingTexts = [];
+    let atlasNodes = [];
 
     let positionDirty =
         Math.round(player.x) !== Math.round(Number(gameData.player.x)) ||
@@ -83,36 +118,53 @@
     let questChain = [...(gameData.quests || [])];
     let potionCount = Number(gameData.potion.quantity);
     let inventoryItems = [...gameData.inventory];
+    let bestiaryList = [...(gameData.bestiary || [])];
+
     let shopFilter = "all";
+    let forgeTab = "upgrade";
+    let heroTab = "talents";
+    let selectedEnchantItemId = null;
 
     const discoveredMapIds = new Set((gameData.discoveredMapIds || []).map(Number));
     const solvedPuzzles = new Set(gameData.solvedPuzzles || []);
     const openedTreasures = new Set(gameData.openedTreasures || []);
     const defeatedBossIds = new Set((gameData.defeatedMonsterIds || []).map(Number));
+    const unlockedCompanions = new Set(gameData.unlockedCompanions || ["wisp"]);
+    const unlockedAchievements = new Set(gameData.unlockedAchievements || []);
 
     let mapEnemies = [];
     let mapTraps = [...(currentMap.traps || [])];
+    let worldEvent = null;
     const activeTrapContacts = new Set();
     const trapDamageCooldowns = new Map();
     let trapDamagePending = false;
 
     let powerStrikeCooldown = Number(gameData.activeBattle?.powerStrikeCooldown || 0);
+    let playerBarrier = Number(gameData.activeBattle?.playerBarrier || 0);
+    let playerFuryTurns = Number(gameData.activeBattle?.playerFuryTurns || 0);
     let activeEncounter = null;
     let battleMonster = null;
     let battleActive = false;
+    let battleIsRift = Boolean(gameData.activeBattle?.isRift);
+    let battleRiftFloor = Number(gameData.activeBattle?.riftFloor || 0);
     let battleStarting = false;
     let battleActionPending = false;
     let battleFinished = false;
+    let bossBannerActive = false;
     let transitioning = false;
     let blockedEncounterKey = null;
 
     let dialogueOpen = false;
     let shopOpen = false;
     let forgeOpen = false;
+    let heroOpen = false;
     let inventoryOpen = false;
     let worldmapOpen = false;
+    let bestiaryOpen = false;
+    let riftOpen = false;
     let questsOpen = false;
     let puzzleOpen = false;
+    let shrineOpen = false;
     let victoryOpen = false;
     let chestOpening = false;
 
@@ -123,33 +175,108 @@
     let pendingPositionSave = null;
     let treasureToastTimeout = null;
 
+    function addFloatingText(text, x, y, color = "#ffe88a", size = 13) {
+        floatingTexts.push({ text, x, y, color, size, age: 0, maxAge: 1.15 });
+    }
+
+    function syncProgressionMeta(result) {
+        if (!result) return;
+        if (Array.isArray(result.unlockedCompanions)) {
+            unlockedCompanions.clear();
+            result.unlockedCompanions.forEach((k) => unlockedCompanions.add(k));
+        }
+        if (Array.isArray(result.unlockedAchievements)) {
+            const prevSize = unlockedAchievements.size;
+            unlockedAchievements.clear();
+            result.unlockedAchievements.forEach((k) => unlockedAchievements.add(k));
+            if (unlockedAchievements.size > prevSize && prevSize > 0) {
+                showTreasureToast("🏆 Achievement Unlocked! Open Hero Hall (K) to equip its Title.");
+            }
+        }
+        if (Array.isArray(result.bestiary)) {
+            bestiaryList = result.bestiary;
+        }
+    }
+
     function isAnyModalOpen() {
         return (
-            dialogueOpen || shopOpen || forgeOpen || inventoryOpen ||
-            worldmapOpen || questsOpen || puzzleOpen || victoryOpen
+            dialogueOpen || shopOpen || forgeOpen || heroOpen || inventoryOpen ||
+            worldmapOpen || bestiaryOpen || riftOpen || questsOpen || puzzleOpen ||
+            shrineOpen || victoryOpen
         );
     }
 
     function isBusy() {
-        return isAnyModalOpen() || battleActive || battleStarting || transitioning || chestOpening || trapDamagePending;
+        return (
+            isAnyModalOpen() || battleActive || battleStarting || bossBannerActive ||
+            transitioning || chestOpening || trapDamagePending
+        );
     }
 
     function closeAllModals() {
         dialogueOpen = false;
         shopOpen = false;
         forgeOpen = false;
+        heroOpen = false;
         inventoryOpen = false;
         worldmapOpen = false;
+        bestiaryOpen = false;
+        riftOpen = false;
         questsOpen = false;
         puzzleOpen = false;
-        if (dialogueBox) dialogueBox.hidden = true;
-        if (shopOverlay) shopOverlay.hidden = true;
-        if (forgeOverlay) forgeOverlay.hidden = true;
-        if (inventoryOverlay) inventoryOverlay.hidden = true;
-        if (worldmapOverlay) worldmapOverlay.hidden = true;
-        if (questsOverlay) questsOverlay.hidden = true;
-        if (puzzleOverlay) puzzleOverlay.hidden = true;
+        shrineOpen = false;
+        [
+            dialogueBox, shopOverlay, forgeOverlay, heroOverlay, inventoryOverlay,
+            worldmapOverlay, bestiaryOverlay, riftOverlay, questsOverlay, puzzleOverlay, shrineOverlay
+        ].forEach((el) => { if (el) el.hidden = true; });
         keys.clear();
+    }
+
+    function updateMusicForCurrentMap() {
+        if (!audio || typeof audio.setMusicMode !== "function") return;
+        if (battleActive && battleIsRift) {
+            audio.setMusicMode("rift");
+            return;
+        }
+        if (battleActive && battleMonster && battleMonster.isBoss) {
+            audio.setMusicMode("boss");
+            return;
+        }
+        if (currentMap.difficulty === "Safe" || currentMapId === 1) {
+            audio.setMusicMode("village");
+        } else if (["ruins", "swamp", "volcanic", "astral", "clockwork"].includes(currentMap.biome)) {
+            audio.setMusicMode("dungeon");
+        } else {
+            audio.setMusicMode("frontier");
+        }
+    }
+
+    function rollWorldEventForMap() {
+        worldEvent = null;
+        if (currentMap.difficulty === "Safe" || currentMapId === 1) return;
+
+        // Deterministic yet lively chance based on map + time seed
+        const roll = Math.random();
+        const candidateX = 180 + Math.round(Math.random() * 440);
+        const candidateY = 170 + Math.round(Math.random() * 260);
+        if (world.collides(currentMapId, candidateX, candidateY, 16, true)) return;
+
+        if (roll < 0.36) {
+            worldEvent = {
+                type: "treasure_goblin",
+                x: candidateX,
+                y: candidateY,
+                claimed: false,
+                escapeTimer: 16
+            };
+        } else if (roll < 0.64) {
+            worldEvent = {
+                type: "fortune_shrine",
+                x: candidateX,
+                y: candidateY,
+                claimed: false
+            };
+        }
     }
 
     function spawnEnemiesForCurrentMap() {
@@ -157,7 +284,6 @@
         const roster = currentMap.monsters || [];
         if (roster.length === 0) return;
 
-        // Special classic Forest Slime spawn handling on Shadow Forest (Map 2)
         if (currentMapId === 2) {
             const slimeDef = roster.find((m) => Number(m.id) === 1);
             if (slimeDef) {
@@ -247,19 +373,41 @@
             }
         }
         discoveredMapIds.add(currentMapId);
+        companionPos.x = player.x - 26;
+        companionPos.y = player.y + 8;
         activeTrapContacts.clear();
         trapDamageCooldowns.clear();
         blockedEncounterKey = null;
         spawnEnemiesForCurrentMap();
+        rollWorldEventForMap();
         updateMapHeader();
+        updateMusicForCurrentMap();
     }
 
-    // Smart Overworld Enemy AI (Patrol, Stalker Lunge, Ranged Kiter/Strafer, Territory Guardian)
-    function moveEnemyWithSlide(enemy, vx, vy, deltaTime) {
-        const nextX = clamp(enemy.x + vx * deltaTime, 26, width - 26);
-        const nextY = clamp(enemy.y + vy * deltaTime, 26, height - 26);
-        if (!world.collides(currentMapId, nextX, enemy.y, 12, false)) enemy.x = nextX;
-        if (!world.collides(currentMapId, enemy.x, nextY, 12, false)) enemy.y = nextY;
+    function moveEntityWithSlide(entity, vx, vy, deltaTime, radius = 12) {
+        const nextX = clamp(entity.x + vx * deltaTime, 26, width - 26);
+        const nextY = clamp(entity.y + vy * deltaTime, 26, height - 26);
+        if (!world.collides(currentMapId, nextX, entity.y, radius, false)) entity.x = nextX;
+        if (!world.collides(currentMapId, entity.x, nextY, radius, false)) entity.y = nextY;
+    }
+
+    function updateWorldEvent(deltaTime) {
+        if (!worldEvent || worldEvent.claimed || isBusy()) return;
+        if (worldEvent.type !== "treasure_goblin") return;
+
+        const dx = worldEvent.x - player.x;
+        const dy = worldEvent.y - player.y;
+        const dist = Math.hypot(dx, dy) || 1;
+
+        if (dist <= 26) {
+            worldEvent.claimed = true;
+            void claimWorldEvent("treasure_goblin");
+            return;
+        }
+        if (dist <= 155) {
+            // Flee away from the player! Catch it with Dash (Space/Shift)!
+            moveEntityWithSlide(worldEvent, (dx / dist) * 145, (dy / dist) * 145, deltaTime, 12);
+        }
     }
 
     function updateEnemies(deltaTime, time) {
@@ -269,7 +417,6 @@
                 enemy.alerted = false;
                 return;
             }
-
             const dx = player.x - enemy.x;
             const dy = player.y - enemy.y;
             const dist = Math.hypot(dx, dy) || 1;
@@ -279,12 +426,9 @@
                 if (dist <= 255) {
                     enemy.alerted = true;
                     enemy.lungeTimer = (enemy.lungeTimer || 0) + deltaTime;
-                    // Brief 0.28s wind-up pause then rapid lunge burst!
                     const cycle = enemy.lungeTimer % 1.45;
                     const speed = cycle < 0.28 ? 18 : (cycle < 0.95 ? 118 : 56);
-                    if (dist > 20) {
-                        moveEnemyWithSlide(enemy, (dx / dist) * speed, (dy / dist) * speed, deltaTime);
-                    }
+                    if (dist > 20) moveEntityWithSlide(enemy, (dx / dist) * speed, (dy / dist) * speed, deltaTime);
                 } else {
                     enemy.alerted = false;
                     enemy.lungeTimer = 0;
@@ -292,14 +436,13 @@
             } else if (ai === "ranged") {
                 if (dist <= 240) {
                     enemy.alerted = true;
-                    // Strafe/orbit around player while closing in rhythmically
                     const pulseApproach = Math.sin(time / 550 + enemy.phase) > -0.25 ? 1 : -0.35;
                     const perpX = (-dy / dist) * enemy.strafeDir;
                     const perpY = (dx / dist) * enemy.strafeDir;
                     const speed = 66;
                     const vx = ((dx / dist) * 0.72 * pulseApproach + perpX * 0.68) * speed;
                     const vy = ((dy / dist) * 0.72 * pulseApproach + perpY * 0.68) * speed;
-                    if (dist > 20) moveEnemyWithSlide(enemy, vx, vy, deltaTime);
+                    if (dist > 20) moveEntityWithSlide(enemy, vx, vy, deltaTime);
                 } else {
                     enemy.alerted = false;
                 }
@@ -307,25 +450,18 @@
                 const distFromHome = Math.hypot(player.x - enemy.homeX, player.y - enemy.homeY);
                 if (distFromHome <= 215 || dist <= 155) {
                     enemy.alerted = true;
-                    if (dist > 20) {
-                        moveEnemyWithSlide(enemy, (dx / dist) * 58, (dy / dist) * 58, deltaTime);
-                    }
+                    if (dist > 20) moveEntityWithSlide(enemy, (dx / dist) * 58, (dy / dist) * 58, deltaTime);
                 } else {
                     enemy.alerted = false;
                     const hdx = enemy.homeX - enemy.x;
                     const hdy = enemy.homeY - enemy.y;
                     const hdist = Math.hypot(hdx, hdy);
-                    if (hdist > 6) {
-                        moveEnemyWithSlide(enemy, (hdx / hdist) * 44, (hdy / hdist) * 44, deltaTime);
-                    }
+                    if (hdist > 6) moveEntityWithSlide(enemy, (hdx / hdist) * 44, (hdy / hdist) * 44, deltaTime);
                 }
             } else {
-                // `patrol`: walks waypoints until player enters vision radius
                 if (dist <= 185 && enemy.name !== "Forest Slime") {
                     enemy.alerted = true;
-                    if (dist > 20) {
-                        moveEnemyWithSlide(enemy, (dx / dist) * 68, (dy / dist) * 68, deltaTime);
-                    }
+                    if (dist > 20) moveEntityWithSlide(enemy, (dx / dist) * 68, (dy / dist) * 68, deltaTime);
                 } else {
                     enemy.alerted = false;
                     const pts = enemy.patrol;
@@ -334,20 +470,76 @@
                         const pdx = target.x - enemy.x;
                         const pdy = target.y - enemy.y;
                         const pdist = Math.hypot(pdx, pdy);
-                        if (pdist < 8) {
-                            enemy.patrolIdx = (enemy.patrolIdx + 1) % pts.length;
-                        } else {
-                            moveEnemyWithSlide(enemy, (pdx / pdist) * 36, (pdy / pdist) * 36, deltaTime);
-                        }
+                        if (pdist < 8) enemy.patrolIdx = (enemy.patrolIdx + 1) % pts.length;
+                        else moveEntityWithSlide(enemy, (pdx / pdist) * 36, (pdy / pdist) * 36, deltaTime);
                     }
                 }
             }
         });
     }
 
+    function triggerDash() {
+        if (isBusy() || player.dashCooldown > 0) return;
+        let dx = 0;
+        let dy = 0;
+        if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
+        if (keys.has("d") || keys.has("arrowright")) dx += 1;
+        if (keys.has("w") || keys.has("arrowup")) dy -= 1;
+        if (keys.has("s") || keys.has("arrowdown")) dy += 1;
+        if (dx === 0 && dy === 0) {
+            const dirMap = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+            [dx, dy] = dirMap[player.facing] || [0, 1];
+        } else {
+            const len = Math.hypot(dx, dy);
+            dx /= len;
+            dy /= len;
+        }
+        player.dashDx = dx;
+        player.dashDy = dy;
+        player.dashTimer = 0.18;
+        player.dashCooldown = player.dashCooldownMax;
+        if (audio) audio.play("dash");
+        addFloatingText("DASH!", player.x, player.y - 26, "#8be8ff", 11);
+    }
+
     function updatePlayer(deltaTime, time) {
+        if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - deltaTime);
+
+        // Update particles & floating texts even during brief pauses
+        dashTrail.forEach((p) => { p.age += deltaTime; });
+        dashTrail = dashTrail.filter((p) => p.age < p.maxAge);
+        floatingTexts.forEach((ft) => { ft.age += deltaTime; ft.y -= 28 * deltaTime; });
+        floatingTexts = floatingTexts.filter((ft) => ft.age < ft.maxAge);
+
+        // Smooth companion spring-follow behind hero
+        const cdx = (player.x - 26) - companionPos.x;
+        const cdy = (player.y + 8) - companionPos.y;
+        const cdist = Math.hypot(cdx, cdy);
+        if (cdist > 14) {
+            companionPos.x += cdx * Math.min(1, deltaTime * 5.2);
+            companionPos.y += cdy * Math.min(1, deltaTime * 5.2);
+        }
+
         if (isBusy()) {
             player.moving = false;
+            return;
+        }
+
+        const speedMult = Number(currentPlayer.speedMultiplier || 1.0);
+        if (player.dashTimer > 0) {
+            player.dashTimer = Math.max(0, player.dashTimer - deltaTime);
+            const dashStep = 560 * speedMult * deltaTime;
+            const prevX = player.x;
+            const prevY = player.y;
+            const nx = player.x + player.dashDx * dashStep;
+            const ny = player.y + player.dashDy * dashStep;
+            if (!world.collides(currentMapId, nx, player.y, playerRadius)) player.x = nx;
+            if (!world.collides(currentMapId, player.x, ny, playerRadius)) player.y = ny;
+            dashTrail.push({ x: prevX, y: prevY + 6, age: 0, maxAge: 0.25 });
+            if (player.x !== prevX || player.y !== prevY) markPositionDirty();
+            player.moving = true;
+            updateEnemies(deltaTime, time);
+            updateWorldEvent(deltaTime);
             return;
         }
 
@@ -360,17 +552,14 @@
 
         player.moving = dx !== 0 || dy !== 0;
         if (player.moving) {
-            if (Math.abs(dx) > Math.abs(dy)) {
-                player.facing = dx < 0 ? "left" : "right";
-            } else if (dy !== 0) {
-                player.facing = dy < 0 ? "up" : "down";
-            }
+            if (Math.abs(dx) > Math.abs(dy)) player.facing = dx < 0 ? "left" : "right";
+            else if (dy !== 0) player.facing = dy < 0 ? "up" : "down";
             if (dx !== 0 && dy !== 0) {
                 const len = Math.hypot(dx, dy);
                 dx /= len;
                 dy /= len;
             }
-            const step = 195 * deltaTime;
+            const step = 195 * speedMult * deltaTime;
             const nextX = player.x + dx * step;
             const nextY = player.y + dy * step;
             const prevX = player.x;
@@ -384,11 +573,16 @@
         }
 
         updateEnemies(deltaTime, time);
+        updateWorldEvent(deltaTime);
     }
 
     function getNearbyInteractable() {
         const layout = world.getMapLayout(currentMapId);
 
+        if (worldEvent && !worldEvent.claimed && worldEvent.type === "fortune_shrine" &&
+            Math.hypot(player.x - worldEvent.x, player.y - worldEvent.y) <= 58) {
+            return { kind: "shrine", data: worldEvent };
+        }
         for (const npc of layout.npcs) {
             if (Math.hypot(player.x - npc.x, player.y - npc.y) <= 64) {
                 return { kind: "npc", data: npc };
@@ -439,7 +633,9 @@
             return;
         }
 
-        if (near.kind === "npc") {
+        if (near.kind === "shrine") {
+            interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to commune with Shrine of Fortune</span>";
+        } else if (near.kind === "npc") {
             interactionPrompt.innerHTML = `<span>Press</span> <kbd>E</kbd> <span>to speak with ${near.data.name}</span>`;
         } else if (near.kind === "chest") {
             interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to open Treasure Chest</span>";
@@ -451,7 +647,7 @@
         } else if (near.kind === "boss") {
             interactionPrompt.innerHTML = `<span>Press</span> <kbd>E</kbd> <span>to challenge ${near.data.name}</span>`;
         } else if (near.kind === "waystone") {
-            interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to attune Waystone (Heal &amp; Fast Travel)</span>";
+            interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to attune Waystone (Heal &amp; Atlas)</span>";
         } else if (near.kind === "portal") {
             interactionPrompt.textContent = isPortalLocked(near.data)
                 ? `Portal to ${near.data.targetMapName} is sealed—defeat the region boss first!`
@@ -465,9 +661,7 @@
         const layout = world.getMapLayout(currentMapId);
         for (const portal of layout.portals) {
             if (Math.hypot(player.x - portal.x, player.y - portal.y) <= 34) {
-                if (!isPortalLocked(portal)) {
-                    void transitionToMap(portal.targetMapId);
-                }
+                if (!isPortalLocked(portal)) void transitionToMap(portal.targetMapId);
                 return;
             }
         }
@@ -488,10 +682,7 @@
             return enemy.uid !== blockedEncounterKey &&
                 Math.hypot(player.x - enemy.x, player.y - enemy.y) <= playerRadius + 18;
         });
-
-        if (touching) {
-            void startBattle(touching);
-        }
+        if (touching) void triggerEncounterWithBanner(touching);
     }
 
     function triggerTrapFlash() {
@@ -502,7 +693,8 @@
     }
 
     function checkTrapContact() {
-        if (mapTraps.length === 0 || isBusy()) return;
+        // Brief invulnerability frames while dashing across traps!
+        if (player.dashTimer > 0 || mapTraps.length === 0 || isBusy()) return;
 
         const touching = mapTraps.filter((trap) =>
             Math.hypot(player.x - trap.x, player.y - trap.y) <= 21
@@ -530,6 +722,7 @@
         }).then((result) => {
             if (audio) audio.play("trap");
             triggerTrapFlash();
+            addFloatingText(`-${result.damage}`, player.x, player.y - 26, "#ff7b6b", 15);
             if (result.player) updateHud(result.player);
             showGameStatus(result.message);
             if (result.map) {
@@ -573,8 +766,28 @@
         return result;
     }
 
+    async function claimWorldEvent(eventType, choice = "blessing") {
+        try {
+            const result = await postGameAction({
+                action: "claim_world_event",
+                event_type: eventType,
+                choice
+            });
+            if (audio) audio.play(eventType === "treasure_goblin" ? "goblin" : "shrine");
+            if (worldEvent) worldEvent.claimed = true;
+            if (result.player) updateHud(result.player);
+            if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
+            if (result.leveled_up) showLevelUp(Number(result.player.level));
+            addFloatingText(eventType === "treasure_goblin" ? "CAUGHT!" : "BLESSED!", player.x, player.y - 28, "#ffe675", 14);
+            closeAllModals();
+            showTreasureToast(result.message);
+        } catch (error) {
+            showGameStatus(error.message);
+        }
+    }
+
     async function transitionToMap(targetMapId, isFastTravel = false) {
-        if (battleActive || battleStarting || transitioning) return;
+        if (battleActive || battleStarting || transitioning || bossBannerActive) return;
         closeAllModals();
         if (saveTimer !== null) {
             window.clearTimeout(saveTimer);
@@ -585,7 +798,7 @@
         showGameStatus(isFastTravel ? "Attuning Waystone..." : "Traveling...");
         if (mapTransition) {
             mapTransition.classList.add("is-transitioning");
-            await new Promise((resolve) => window.setTimeout(resolve, 220));
+            await new Promise((resolve) => window.setTimeout(resolve, 200));
         }
 
         try {
@@ -594,6 +807,7 @@
                 ? { action: "fast_travel", target_map_id: Number(targetMapId) }
                 : { action: "travel", target_map_id: Number(targetMapId), x: Math.round(player.x), y: Math.round(player.y) };
             const result = await postGameAction(payload);
+            syncProgressionMeta(result);
             if (audio) audio.play("portal");
             player.x = Number(result.map.x);
             player.y = Number(result.map.y);
@@ -602,6 +816,7 @@
             positionDirty = false;
             syncMapState(result.map);
             showSavedIndicator();
+            addFloatingText(currentMap.name, player.x, player.y - 30, "#a8eeff", 12);
             showGameStatus(result.message || `Entered ${currentMap.name} (${currentMap.region}).`);
         } catch (error) {
             showGameStatus(error.message);
@@ -633,14 +848,16 @@
             };
             if (npc.role === "merchant") {
                 addBtn("Browse Wares", () => openShop());
-                addBtn("Open Forge", () => openForge());
+                addBtn("Forge / Enchant", () => openForge("upgrade"));
             } else if (npc.role === "blacksmith") {
-                addBtn("Open Blacksmith Forge", () => openForge());
+                addBtn("Upgrade (+1..+10)", () => openForge("upgrade"));
+                addBtn("Runestone Enchant", () => openForge("enchant"));
             } else if (npc.role === "healer" || npc.role === "archivist" || npc.role === "elder") {
-                addBtn("Restore Full HP", () => restAtSanctuary());
-                if (currentMapId === 38) addBtn("Browse Apothecary", () => openShop());
-                addBtn("World Atlas", () => openWorldMap());
+                addBtn("Restore HP & MP", () => restAtSanctuary());
+                addBtn("Alchemy Cauldron", () => openForge("alchemy"));
+                addBtn("Hero Hall / Class", () => openHero("classes"));
             }
+            addBtn("Astral Rift", () => openRift());
             addBtn("Quest Journal", () => openQuests());
         }
         if (dialogueBox) dialogueBox.hidden = false;
@@ -651,6 +868,7 @@
             const result = await postGameAction({ action: "rest_healer" });
             if (audio) audio.play("heal");
             if (result.player) updateHud(result.player);
+            addFloatingText("FULL HP & MP!", player.x, player.y - 26, "#8ef7b0", 13);
             showTreasureToast(result.message);
             if (openAtlasAfter) openWorldMap();
         } catch (error) {
@@ -658,10 +876,11 @@
         }
     }
 
-    // Merchant Quartermaster Modal (No Duplicate Gear Buying!)
+    // Merchant Quartermaster Modal
     function itemStatsText(item) {
         const parts = [];
-        if (Number(item.hpRestore) > 0) parts.push(`Restores ${item.hpRestore} HP`);
+        if (Number(item.hpRestore) > 0) parts.push(`+${item.hpRestore} HP`);
+        if (Number(item.mpRestore) > 0) parts.push(`+${item.mpRestore} MP`);
         if (Number(item.attackBonus) > 0) parts.push(`Atk +${item.attackBonus}`);
         if (Number(item.defenceBonus) > 0) parts.push(`Def +${item.defenceBonus}`);
         if (Number(item.hpBonus) > 0) parts.push(`Max HP +${item.hpBonus}`);
@@ -677,58 +896,51 @@
         const ownedById = new Map();
         inventoryItems.forEach((inv) => ownedById.set(Number(inv.id), inv));
 
-        const items = gameData.shopItems.filter((item) =>
-            shopFilter === "all" || item.type === shopFilter
-        );
+        gameData.shopItems
+            .filter((item) => shopFilter === "all" || item.type === shopFilter)
+            .forEach((item) => {
+                const card = document.createElement("article");
+                card.className = "item-card";
 
-        items.forEach((item) => {
-            const card = document.createElement("article");
-            card.className = "item-card";
+                const heading = document.createElement("div");
+                heading.className = "inventory-item-heading";
+                const title = document.createElement("h3");
+                title.textContent = item.name;
+                const tierTag = document.createElement("span");
+                tierTag.className = "item-quantity";
+                tierTag.textContent = `Tier ${item.tier || 1}`;
+                heading.append(title, tierTag);
 
-            const heading = document.createElement("div");
-            heading.className = "inventory-item-heading";
-            const title = document.createElement("h3");
-            title.textContent = item.name;
-            const tierTag = document.createElement("span");
-            tierTag.className = "item-quantity";
-            tierTag.textContent = `Tier ${item.tier || 1}`;
-            heading.append(title, tierTag);
+                const desc = document.createElement("p");
+                desc.textContent = item.description || itemStatsText(item);
+                const stats = document.createElement("span");
+                stats.className = "item-card-stats";
+                stats.textContent = itemStatsText(item);
 
-            const desc = document.createElement("p");
-            desc.textContent = item.description || itemStatsText(item);
-            const stats = document.createElement("span");
-            stats.className = "item-card-stats";
-            stats.textContent = itemStatsText(item);
+                const footer = document.createElement("div");
+                footer.className = "item-card-footer";
+                const price = document.createElement("strong");
+                price.textContent = `${item.price} Gold`;
 
-            const footer = document.createElement("div");
-            footer.className = "item-card-footer";
-            const price = document.createElement("strong");
-            price.textContent = `${item.price} Gold`;
+                const ownedItem = ownedById.get(Number(item.id));
+                if (item.uniqueEquipment && ownedItem) {
+                    const badge = document.createElement("span");
+                    badge.className = "owned-badge";
+                    badge.textContent = ownedItem.upgradeLevel > 0 ? `Owned (+${ownedItem.upgradeLevel})` : "Owned";
+                    footer.append(price, badge);
+                } else {
+                    const buy = document.createElement("button");
+                    buy.type = "button";
+                    buy.className = "item-action";
+                    buy.textContent = "Buy";
+                    buy.disabled = Number(currentPlayer.gold) < Number(item.price);
+                    buy.addEventListener("click", () => performInventoryAction({ action: "buy_item", item_id: item.id }, buy));
+                    footer.append(price, buy);
+                }
 
-            const ownedItem = ownedById.get(Number(item.id));
-            if (item.uniqueEquipment && ownedItem) {
-                const badge = document.createElement("span");
-                badge.className = "owned-badge";
-                badge.textContent = ownedItem.upgradeLevel > 0
-                    ? `Owned (+${ownedItem.upgradeLevel})`
-                    : "Owned";
-                footer.append(price, badge);
-            } else {
-                const buy = document.createElement("button");
-                buy.type = "button";
-                buy.className = "item-action";
-                buy.textContent = "Buy";
-                buy.disabled = Number(currentPlayer.gold) < Number(item.price);
-                buy.addEventListener("click", () => performInventoryAction(
-                    { action: "buy_item", item_id: item.id },
-                    buy
-                ));
-                footer.append(price, buy);
-            }
-
-            card.append(heading, desc, stats, footer);
-            shopItemsElement.append(card);
-        });
+                card.append(heading, desc, stats, footer);
+                shopItemsElement.append(card);
+            });
     }
 
     function openShop() {
@@ -739,9 +951,9 @@
         renderShop();
     }
 
-    // Blacksmith Upgrade Forge Modal (+1 to +10)
+    // Blacksmith Forge, Runestone Enchanting & Alchemy Cauldron Modal
     function canForgeOnCurrentMap() {
-        return currentMap.difficulty === "Safe" || [1, 29, 43].includes(currentMapId);
+        return currentMap.difficulty === "Safe" || [1, 29, 38, 43].includes(currentMapId);
     }
 
     function renderForge() {
@@ -751,27 +963,118 @@
         if (goldLabel) goldLabel.textContent = String(currentPlayer.gold);
         const intro = document.getElementById("forge-intro");
         const allowedHere = canForgeOnCurrentMap();
-        if (intro) {
-            intro.textContent = allowedHere
-                ? "Temper your owned weapons, shields, armor, and relics up to +10. Upgrades +1 to +3 require Gold; +4 to +10 infuse monster materials."
-                : "Forging requires an anvil or sanctuary! Travel to Emerald Village, Mirage Oasis, Foundry Floor, or any Safe Haven to temper gear.";
+
+        const ownedQtyById = new Map();
+        inventoryItems.forEach((inv) => ownedQtyById.set(Number(inv.id), Number(inv.quantity)));
+
+        if (forgeTab === "alchemy") {
+            if (intro) {
+                intro.textContent = allowedHere
+                    ? "Brew tactical elixirs using monster materials for Fury surges, Shield Barriers, and MP recovery."
+                    : "Return to a Safe Haven (Emerald Village, Watchtower, Mirage Oasis, or Wren's Hermitage) to brew.";
+            }
+            (gameData.alchemyRecipes || []).forEach((rec) => {
+                const card = document.createElement("article");
+                card.className = "item-card";
+                const h3 = document.createElement("h3");
+                h3.textContent = `${rec.resultQty}× ${rec.resultName}`;
+                const desc = document.createElement("p");
+                desc.textContent = rec.description;
+                const haveMat = ownedQtyById.get(Number(rec.materialId)) || 0;
+                const req = document.createElement("span");
+                req.className = "item-card-stats";
+                req.textContent = `Requires: ${rec.goldCost}g + ${rec.materialQty}× ${rec.materialName} (Have ${haveMat})`;
+
+                const footer = document.createElement("div");
+                footer.className = "item-card-footer";
+                const cost = document.createElement("strong");
+                cost.textContent = `${rec.goldCost} Gold`;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "item-action";
+                btn.textContent = "Brew";
+                btn.disabled = !allowedHere || Number(currentPlayer.gold) < rec.goldCost || haveMat < rec.materialQty;
+                btn.addEventListener("click", () => performInventoryAction({ action: "brew_alchemy", recipe_key: rec.key }, btn));
+                footer.append(cost, btn);
+                card.append(h3, desc, req, footer);
+                forgeItemsElement.append(card);
+            });
+            return;
         }
 
-        const equipItems = inventoryItems.filter((item) =>
-            ["weapon", "shield", "armor", "relic"].includes(item.type)
-        );
-
+        const equipItems = inventoryItems.filter((item) => ["weapon", "shield", "armor", "relic"].includes(item.type));
         if (equipItems.length === 0) {
             const empty = document.createElement("p");
             empty.className = "inventory-empty";
-            empty.textContent = "You do not own any weapons, shields, armor, or relics yet. Visit the Merchant first!";
+            empty.textContent = "No equipment owned yet. Visit a Merchant first!";
             forgeItemsElement.append(empty);
             return;
         }
 
+        if (forgeTab === "enchant") {
+            if (intro) {
+                intro.textContent = "Select an item, then infuse a Runestone to add an elemental proc, elevate rarity toward Legendary, and roll a random Affix!";
+            }
+            if (!selectedEnchantItemId || !equipItems.some((e) => Number(e.id) === Number(selectedEnchantItemId))) {
+                selectedEnchantItemId = Number(equipItems[0].id);
+            }
+            const picker = document.createElement("div");
+            picker.className = "enchant-picker";
+            equipItems.forEach((eq) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "filter-tab" + (Number(eq.id) === Number(selectedEnchantItemId) ? " is-active" : "");
+                btn.textContent = `${eq.displayName || eq.name} [${eq.rarity}]`;
+                btn.addEventListener("click", () => {
+                    selectedEnchantItemId = Number(eq.id);
+                    renderForge();
+                });
+                picker.append(btn);
+            });
+            forgeItemsElement.append(picker);
+
+            Object.values(gameData.runes || {}).forEach((rune) => {
+                const card = document.createElement("article");
+                card.className = `item-card rarity-border-${rune.element}`;
+                const h3 = document.createElement("h3");
+                h3.textContent = rune.name;
+                const desc = document.createElement("p");
+                desc.textContent = rune.desc;
+                const haveMat = ownedQtyById.get(Number(rune.materialId)) || 0;
+                const req = document.createElement("span");
+                req.className = "item-card-stats";
+                req.textContent = `Requires: 1× ${rune.materialName} (Have ${haveMat})`;
+
+                const footer = document.createElement("div");
+                footer.className = "item-card-footer";
+                const cost = document.createElement("strong");
+                cost.textContent = `${rune.goldCost} Gold`;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "item-action";
+                btn.textContent = "Infuse";
+                btn.disabled = !allowedHere || Number(currentPlayer.gold) < rune.goldCost || haveMat < 1;
+                btn.addEventListener("click", () => performInventoryAction({
+                    action: "enchant_item",
+                    item_id: selectedEnchantItemId,
+                    element: rune.element
+                }, btn));
+                footer.append(cost, btn);
+                card.append(h3, desc, req, footer);
+                forgeItemsElement.append(card);
+            });
+            return;
+        }
+
+        // Classic +1..+10 Upgrade tab
+        if (intro) {
+            intro.textContent = allowedHere
+                ? "Temper your weapons, shields, armor, and relics up to +10. Upgrades +1..+3 cost Gold; +4..+10 infuse monster materials."
+                : "Travel to Emerald Village, Mirage Oasis, Foundry Floor, or any Safe Haven to forge upgrades.";
+        }
         equipItems.forEach((item) => {
             const card = document.createElement("article");
-            card.className = "item-card";
+            card.className = `item-card rarity-${item.rarity || "common"}`;
 
             const heading = document.createElement("div");
             heading.className = "inventory-item-heading";
@@ -784,7 +1087,7 @@
 
             const currentStats = document.createElement("span");
             currentStats.className = "item-card-stats";
-            currentStats.textContent = `Current: ${itemStatsText(item)}`;
+            currentStats.textContent = `[${(item.rarity || "common").toUpperCase()}] ${itemStatsText(item)}`;
 
             const reqLine = document.createElement("p");
             const footer = document.createElement("div");
@@ -805,11 +1108,10 @@
                 const matText = up.materialName
                     ? ` + ${up.materialQty}× ${up.materialName} (Have ${up.ownedMaterialQty})`
                     : " (Gold only)";
-                reqLine.textContent = `Next (+${up.nextLevel}): ${nextParts.join(" · ")} | Cost: ${up.goldCost}g${matText}`;
+                reqLine.textContent = `Next (+${up.nextLevel}): ${nextParts.join(" · ")}${matText}`;
 
                 const costLabel = document.createElement("strong");
                 costLabel.textContent = `${up.goldCost} Gold`;
-
                 const hasGold = Number(currentPlayer.gold) >= Number(up.goldCost);
                 const hasMat = !up.materialId || Number(up.ownedMaterialQty) >= Number(up.materialQty);
 
@@ -818,10 +1120,7 @@
                 btn.className = "item-action";
                 btn.textContent = `Forge +${up.nextLevel}`;
                 btn.disabled = !allowedHere || !hasGold || !hasMat;
-                btn.addEventListener("click", () => performInventoryAction(
-                    { action: "upgrade_item", item_id: item.id },
-                    btn
-                ));
+                btn.addEventListener("click", () => performInventoryAction({ action: "upgrade_item", item_id: item.id }, btn));
                 footer.append(costLabel, btn);
             }
 
@@ -830,12 +1129,201 @@
         });
     }
 
-    function openForge() {
+    function openForge(tab = "upgrade") {
         if (battleActive || battleStarting || transitioning) return;
         closeAllModals();
+        forgeTab = tab;
+        document.querySelectorAll("#forge-tabs .filter-tab").forEach((t) => {
+            t.classList.toggle("is-active", t.getAttribute("data-forge-tab") === forgeTab);
+        });
         forgeOpen = true;
         if (forgeOverlay) forgeOverlay.hidden = false;
         renderForge();
+    }
+
+    // Hero Hub Modal (Skill Tree, Classes, Companions, Achievements & Titles)
+    function renderHero() {
+        if (!heroContentElement) return;
+        heroContentElement.textContent = "";
+        const tpLabel = document.getElementById("hero-talent-points");
+        if (tpLabel) tpLabel.innerHTML = `Talent Pts: <strong>${currentPlayer.talentPoints || 0}</strong>`;
+
+        if (heroTab === "talents") {
+            const topBar = document.createElement("div");
+            topBar.className = "hero-sub-bar";
+            const info = document.createElement("span");
+            info.textContent = `Level ${currentPlayer.level} · Unspent Talent Points: ${currentPlayer.talentPoints || 0}`;
+            const resetBtn = document.createElement("button");
+            resetBtn.type = "button";
+            resetBtn.className = "item-action";
+            resetBtn.textContent = "Refund All";
+            resetBtn.addEventListener("click", async () => {
+                try {
+                    const res = await postGameAction({ action: "reset_talents" });
+                    updateHud(res.player);
+                    if (res.inventory) inventoryItems = res.inventory;
+                    renderHero();
+                    showGameStatus(res.message);
+                } catch (e) { showGameStatus(e.message); }
+            });
+            topBar.append(info, resetBtn);
+            heroContentElement.append(topBar);
+
+            const grid = document.createElement("div");
+            grid.className = "talent-grid";
+            Object.values(gameData.talents || {}).forEach((tal) => {
+                const rank = Number((currentPlayer.talents || {})[tal.key] || 0);
+                const card = document.createElement("article");
+                card.className = "item-card";
+                const h3 = document.createElement("h3");
+                h3.textContent = `${tal.name} (${rank}/${tal.maxRank})`;
+                const branch = document.createElement("span");
+                branch.className = "item-card-stats";
+                branch.textContent = tal.branch;
+                const desc = document.createElement("p");
+                desc.textContent = tal.description;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "item-action";
+                btn.textContent = rank >= tal.maxRank ? "Maxed" : "+1 Learn";
+                btn.disabled = (currentPlayer.talentPoints || 0) <= 0 || rank >= tal.maxRank;
+                btn.addEventListener("click", async () => {
+                    try {
+                        const res = await postGameAction({ action: "learn_talent", talent_key: tal.key });
+                        if (audio) audio.play("talent");
+                        updateHud(res.player);
+                        if (res.inventory) inventoryItems = res.inventory;
+                        renderHero();
+                        showGameStatus(res.message);
+                    } catch (e) { showGameStatus(e.message); }
+                });
+                card.append(h3, branch, desc, btn);
+                grid.append(card);
+            });
+            heroContentElement.append(grid);
+        } else if (heroTab === "classes") {
+            const grid = document.createElement("div");
+            grid.className = "inventory-items";
+            Object.values(gameData.classes || {}).forEach((cls) => {
+                const isCurr = currentPlayer.heroClass === cls.key;
+                const card = document.createElement("article");
+                card.className = "item-card" + (isCurr ? " is-selected-card" : "");
+                const h3 = document.createElement("h3");
+                h3.textContent = `${cls.icon} ${cls.name}`;
+                const desc = document.createElement("p");
+                desc.textContent = cls.tagline;
+                const skList = document.createElement("span");
+                skList.className = "item-card-stats";
+                skList.textContent = cls.skills.map((s) => `${s.name} (${s.mpCost} MP)`).join(" · ");
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "item-action";
+                btn.textContent = isCurr ? "Active Class" : "Awaken Class";
+                btn.disabled = isCurr;
+                btn.addEventListener("click", async () => {
+                    try {
+                        const res = await postGameAction({ action: "change_class", class_key: cls.key });
+                        if (audio) audio.play("levelUp");
+                        updateHud(res.player);
+                        renderHero();
+                        showTreasureToast(res.message);
+                    } catch (e) { showGameStatus(e.message); }
+                });
+                card.append(h3, desc, skList, btn);
+                grid.append(card);
+            });
+            heroContentElement.append(grid);
+        } else if (heroTab === "companions") {
+            const grid = document.createElement("div");
+            grid.className = "inventory-items";
+            Object.values(gameData.companions || {}).forEach((pet) => {
+                const unlocked = unlockedCompanions.has(pet.key);
+                const active = currentPlayer.activeCompanion === pet.key;
+                const card = document.createElement("article");
+                card.className = "item-card" + (active ? " is-selected-card" : "");
+                const h3 = document.createElement("h3");
+                h3.textContent = `● ${pet.name}`;
+                h3.style.color = pet.color;
+                const desc = document.createElement("p");
+                desc.textContent = pet.passive;
+                const rule = document.createElement("span");
+                rule.className = "item-card-stats";
+                rule.textContent = unlocked ? pet.title : `Unlock: ${pet.unlockRule}`;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "item-action";
+                btn.textContent = active ? "Following You" : (unlocked ? "Summon" : "Locked");
+                btn.disabled = active || !unlocked;
+                btn.addEventListener("click", async () => {
+                    try {
+                        const res = await postGameAction({ action: "select_companion", companion_key: pet.key });
+                        if (audio) audio.play("shrine");
+                        syncProgressionMeta(res);
+                        updateHud(res.player);
+                        renderHero();
+                        showGameStatus(res.message);
+                    } catch (e) { showGameStatus(e.message); }
+                });
+                card.append(h3, desc, rule, btn);
+                grid.append(card);
+            });
+            heroContentElement.append(grid);
+        } else if (heroTab === "achievements") {
+            const linkRow = document.createElement("div");
+            linkRow.className = "hero-sub-bar";
+            const countTxt = document.createElement("span");
+            countTxt.textContent = `Unlocked ${unlockedAchievements.size} / ${Object.keys(gameData.achievements || {}).length} Achievements`;
+            const lbLink = document.createElement("a");
+            lbLink.href = "../leaderboard.php";
+            lbLink.className = "item-action";
+            lbLink.textContent = "Hall of Legends";
+            linkRow.append(countTxt, lbLink);
+            heroContentElement.append(linkRow);
+
+            const grid = document.createElement("div");
+            grid.className = "inventory-items";
+            Object.values(gameData.achievements || {}).forEach((ach) => {
+                const earned = unlockedAchievements.has(ach.key);
+                const equipped = currentPlayer.activeTitle === ach.title;
+                const card = document.createElement("article");
+                card.className = "item-card" + (earned ? " rarity-uncommon" : " is-dimmed");
+                const h3 = document.createElement("h3");
+                h3.textContent = `${earned ? "🏆 " : "🔒 "}${ach.name}`;
+                const desc = document.createElement("p");
+                desc.textContent = ach.desc;
+                const titleLine = document.createElement("span");
+                titleLine.className = "item-card-stats";
+                titleLine.textContent = `Title: «${ach.title}»`;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "item-action";
+                btn.textContent = equipped ? "Equipped Title" : (earned ? "Equip Title" : "Locked");
+                btn.disabled = !earned || equipped;
+                btn.addEventListener("click", async () => {
+                    try {
+                        const res = await postGameAction({ action: "select_title", title: ach.title });
+                        updateHud(res.player);
+                        renderHero();
+                        showGameStatus(res.message);
+                    } catch (e) { showGameStatus(e.message); }
+                });
+                card.append(h3, desc, titleLine, btn);
+                grid.append(card);
+            });
+            heroContentElement.append(grid);
+        }
+    }
+
+    function openHero(tab = "talents") {
+        if (battleActive || battleStarting || transitioning) return;
+        closeAllModals();
+        heroTab = tab;
+        document.querySelectorAll("#hero-tabs .filter-tab").forEach((t) => {
+            t.classList.toggle("is-active", t.getAttribute("data-hero-tab") === heroTab);
+        });
+        heroOpen = true;
+        if (heroOverlay) heroOverlay.hidden = false;
+        renderHero();
     }
 
     // Inventory Modal
@@ -846,24 +1334,22 @@
         if (statsLine) {
             const atkBonus = Math.max(0, Number(currentPlayer.attack) - Number(currentPlayer.baseAttack));
             const defBonus = Math.max(0, Number(currentPlayer.defence) - Number(currentPlayer.baseDefence));
-            const hpBonus = Math.max(0, Number(currentPlayer.maxHp) - Number(currentPlayer.baseMaxHp || currentPlayer.maxHp));
             statsLine.textContent =
-                `Attack ${currentPlayer.attack} (${currentPlayer.baseAttack} + ${atkBonus} gear) · ` +
-                `Defence ${currentPlayer.defence} (${currentPlayer.baseDefence} + ${defBonus} gear) · ` +
-                `Max HP ${currentPlayer.maxHp}${hpBonus > 0 ? ` (+${hpBonus} gear)` : ""}`;
+                `Atk ${currentPlayer.attack} (+${atkBonus}) · Def ${currentPlayer.defence} (+${defBonus}) · ` +
+                `Crit ${currentPlayer.critChance || 10}% · Max HP ${currentPlayer.maxHp} · Max MP ${currentPlayer.maxMp}`;
         }
 
         if (inventoryItems.length === 0) {
             const empty = document.createElement("p");
             empty.className = "inventory-empty";
-            empty.textContent = "Your pack is empty. Visit a Quartermaster for supplies.";
+            empty.textContent = "Your pack is empty.";
             inventoryItemsElement.append(empty);
             return;
         }
 
         inventoryItems.forEach((item) => {
             const card = document.createElement("article");
-            card.className = "item-card";
+            card.className = `item-card rarity-${item.rarity || "common"}`;
             const heading = document.createElement("div");
             heading.className = "inventory-item-heading";
             const title = document.createElement("h3");
@@ -871,7 +1357,7 @@
             const qty = document.createElement("span");
             qty.className = "item-quantity";
             qty.textContent = ["weapon", "shield", "armor", "relic"].includes(item.type)
-                ? item.type.toUpperCase()
+                ? (item.rarity || "common").toUpperCase()
                 : `× ${item.quantity}`;
             heading.append(title, qty);
 
@@ -879,7 +1365,10 @@
             desc.textContent = item.description || itemStatsText(item);
             const stats = document.createElement("span");
             stats.className = "item-card-stats";
-            stats.textContent = itemStatsText(item) || "Crafting / Forge Material";
+            const extras = [];
+            if (item.enchantElement && item.enchantElement !== "none") extras.push(`Rune: ${item.enchantElement.toUpperCase()}`);
+            if (item.affixDesc) extras.push(item.affixDesc);
+            stats.textContent = [itemStatsText(item), ...extras].filter(Boolean).join(" · ") || "Forge Material";
 
             const footer = document.createElement("div");
             footer.className = "item-card-footer";
@@ -893,21 +1382,19 @@
                 use.type = "button";
                 use.className = "item-action";
                 use.textContent = "Drink";
-                use.disabled = Number(currentPlayer.hp) >= Number(currentPlayer.maxHp);
-                use.addEventListener("click", () => performInventoryAction(
-                    { action: "use_inventory_item", item_id: item.id },
-                    use
-                ));
+                use.disabled = Number(currentPlayer.hp) >= Number(currentPlayer.maxHp) && Number(currentPlayer.mp) >= Number(currentPlayer.maxMp);
+                use.addEventListener("click", () => performInventoryAction({ action: "use_inventory_item", item_id: item.id }, use));
                 footer.append(use);
             } else if (["weapon", "shield", "armor", "relic"].includes(item.type)) {
                 const equip = document.createElement("button");
                 equip.type = "button";
                 equip.className = "item-action";
                 equip.textContent = item.isEquipped ? "Unequip" : "Equip";
-                equip.addEventListener("click", () => performInventoryAction(
-                    { action: "equip_item", item_id: item.id, equip: !item.isEquipped },
-                    equip
-                ));
+                equip.addEventListener("click", () => performInventoryAction({
+                    action: "equip_item",
+                    item_id: item.id,
+                    equip: !item.isEquipped
+                }, equip));
                 footer.append(equip);
             }
 
@@ -929,6 +1416,8 @@
         try {
             const result = await postGameAction(payload);
             if (result.upgraded && audio) audio.play("forge");
+            if (result.brewed && audio) audio.play("heal");
+            syncProgressionMeta(result);
             inventoryItems = result.inventory || inventoryItems;
             updateHud(result.player);
             if (shopOpen) renderShop();
@@ -941,7 +1430,94 @@
         }
     }
 
-    // World Atlas & Waystone Fast Travel Modal
+    // Graphical Parchment World Atlas Canvas + Region Pills
+    function drawGraphicalAtlas() {
+        if (!atlasCanvas || typeof atlasCanvas.getContext !== "function") return;
+        const actx = atlasCanvas.getContext("2d");
+        if (!actx) return;
+
+        const W = atlasCanvas.width;
+        const H = atlasCanvas.height;
+        const regionCenters = {
+            "Emerald Heartland": [95, 155, "#74b86a"],
+            "Shadow Wilds": [195, 105, "#4c8a5a"],
+            "Sunken Catacombs": [275, 225, "#9c87d6"],
+            "Frostpeak Mountains": [355, 78, "#8fd6f2"],
+            "Sunscorch Sands": [445, 225, "#e6b85c"],
+            "Mire of Whispers": [525, 105, "#83cf6b"],
+            "Clockwork Bastion": [595, 215, "#e0a55a"],
+            "Ashen Wastes": [665, 145, "#e86e4a"],
+            "Astral Sanctum": [670, 55, "#a99aff"]
+        };
+
+        actx.fillStyle = "#191f1c";
+        actx.fillRect(0, 0, W, H);
+        actx.strokeStyle = "rgba(212, 178, 106, 0.2)";
+        actx.lineWidth = 1;
+        actx.strokeRect(4, 4, W - 8, H - 8);
+
+        // Compute deterministic positions for all 54 maps grouped around their region hub
+        const posById = new Map();
+        const regionIndex = new Map();
+        atlasNodes = [];
+
+        gameData.worldMaps.forEach((m) => {
+            const rc = regionCenters[m.region] || [360, 155, "#c9b382"];
+            const idx = regionIndex.get(m.region) || 0;
+            regionIndex.set(m.region, idx + 1);
+            const ang = idx * 1.15;
+            const rad = idx === 0 ? 0 : (18 + (idx % 3) * 10);
+            const x = clamp(rc[0] + Math.cos(ang) * rad, 24, W - 24);
+            const y = clamp(rc[1] + Math.sin(ang) * rad, 24, H - 24);
+            posById.set(Number(m.id), { x, y, color: rc[2], map: m });
+        });
+
+        // Draw edges
+        actx.strokeStyle = "rgba(212, 186, 128, 0.28)";
+        actx.lineWidth = 1.2;
+        Object.entries(gameData.worldGraph || {}).forEach(([fromId, portals]) => {
+            const a = posById.get(Number(fromId));
+            if (!a) return;
+            Object.values(portals || {}).forEach((p) => {
+                const b = posById.get(Number(p.targetMapId));
+                if (!b || Number(p.targetMapId) < Number(fromId)) return;
+                actx.beginPath();
+                actx.moveTo(a.x, a.y);
+                actx.lineTo(b.x, b.y);
+                actx.stroke();
+            });
+        });
+
+        // Draw region labels
+        actx.font = "bold 9px Arial, sans-serif";
+        actx.textAlign = "center";
+        Object.entries(regionCenters).forEach(([rName, [rx, ry, col]]) => {
+            actx.fillStyle = col;
+            actx.fillText(rName, rx, Math.min(H - 10, ry + 42));
+        });
+
+        // Draw map nodes
+        posById.forEach(({ x, y, color, map }, id) => {
+            const disc = discoveredMapIds.has(id);
+            const isCurr = id === currentMapId;
+            actx.beginPath();
+            actx.arc(x, y, isCurr ? 7.5 : (map.hasWaystone ? 6 : 4.2), 0, Math.PI * 2);
+            actx.fillStyle = isCurr ? "#ffffff" : (disc ? color : "rgba(130, 130, 130, 0.35)");
+            actx.fill();
+            if (map.hasWaystone && disc) {
+                actx.strokeStyle = "#78e4ff";
+                actx.lineWidth = 1.8;
+                actx.stroke();
+            }
+            if (isCurr) {
+                actx.strokeStyle = "#ffcf56";
+                actx.lineWidth = 2;
+                actx.stroke();
+            }
+            atlasNodes.push({ id, x, y, disc, hasWaystone: Boolean(map.hasWaystone), name: map.name });
+        });
+    }
+
     function openWorldMap() {
         if (battleActive || battleStarting || transitioning) return;
         closeAllModals();
@@ -949,8 +1525,9 @@
         const container = document.getElementById("atlas-regions");
         const summary = document.getElementById("worldmap-summary");
         if (summary) {
-            summary.textContent = `Discovered ${discoveredMapIds.size} of ${gameData.worldMaps.length} maps across 9 Regions. Click Teleport on any discovered Waystone (✦) to fast-travel instantly.`;
+            summary.textContent = `Discovered ${discoveredMapIds.size}/${gameData.worldMaps.length} maps across 9 Regions. Click any glowing cyan Waystone node on the map or below to teleport instantly.`;
         }
+        drawGraphicalAtlas();
         if (container) {
             container.textContent = "";
             const byRegion = new Map();
@@ -972,14 +1549,9 @@
                     const mId = Number(m.id);
                     const discovered = discoveredMapIds.has(mId);
                     const pill = document.createElement("div");
-                    pill.className = "atlas-pill" +
-                        (mId === currentMapId ? " is-current" : "") +
-                        (!discovered ? " is-undiscovered" : "");
-
+                    pill.className = "atlas-pill" + (mId === currentMapId ? " is-current" : "") + (!discovered ? " is-undiscovered" : "");
                     const label = document.createElement("span");
-                    label.textContent = discovered
-                        ? `${m.hasWaystone ? "✦ " : ""}${m.name} (Lv.${m.level})`
-                        : `??? (Lv.${m.level})`;
+                    label.textContent = discovered ? `${m.hasWaystone ? "✦ " : ""}${m.name} (Lv.${m.level})` : `??? (Lv.${m.level})`;
                     pill.append(label);
 
                     if (discovered && m.hasWaystone && mId !== currentMapId) {
@@ -992,12 +1564,54 @@
                     }
                     pills.append(pill);
                 });
-
                 section.append(h3, pills);
                 container.append(section);
             });
         }
         if (worldmapOverlay) worldmapOverlay.hidden = false;
+    }
+
+    // Bestiary Modal
+    function openBestiary() {
+        if (battleActive || battleStarting || transitioning) return;
+        closeAllModals();
+        bestiaryOpen = true;
+        const grid = document.getElementById("bestiary-grid");
+        if (grid) {
+            grid.textContent = "";
+            bestiaryList.forEach((mob) => {
+                const card = document.createElement("article");
+                card.className = "item-card" + (mob.mastered ? " rarity-uncommon" : "");
+                const h3 = document.createElement("h3");
+                h3.textContent = `${mob.isBoss ? "👑 " : ""}${mob.name}`;
+                const meta = document.createElement("span");
+                meta.className = "item-card-stats";
+                meta.textContent = `${mob.mapName} · ${mob.aiType.toUpperCase()}${mob.weakness ? ` · Weak: ${mob.weakness.toUpperCase()}` : ""}`;
+                const desc = document.createElement("p");
+                desc.textContent = `HP ${mob.hp} · Atk ${mob.attack} · Def ${mob.defence} · Slain: ${mob.kills}${mob.mastered ? " (MASTERED +10% DMG)" : ""}`;
+                card.append(h3, meta, desc);
+                grid.append(card);
+            });
+        }
+        if (bestiaryOverlay) bestiaryOverlay.hidden = false;
+    }
+
+    // Endless Astral Rift Modal
+    function openRift() {
+        if (battleActive || battleStarting || transitioning) return;
+        closeAllModals();
+        riftOpen = true;
+        const highest = Number(currentPlayer.highestRiftFloor || 0);
+        const summary = document.getElementById("rift-summary");
+        const floorInput = document.getElementById("rift-floor-input");
+        if (summary) {
+            summary.innerHTML = `Highest Cleared Floor: <strong>Floor ${highest}</strong> · Unlocked up to <strong>Floor ${highest + 1}</strong>`;
+        }
+        if (floorInput) {
+            floorInput.max = String(highest + 1);
+            floorInput.value = String(highest + 1);
+        }
+        if (riftOverlay) riftOverlay.hidden = false;
     }
 
     // Quest Journal Modal
@@ -1010,29 +1624,20 @@
             list.textContent = "";
             questChain.forEach((q) => {
                 const card = document.createElement("article");
-                card.className = "quest-card" +
-                    (q.status === "completed" ? " is-completed" : "") +
-                    (q.status === "locked" ? " is-locked" : "");
-
+                card.className = "quest-card" + (q.status === "completed" ? " is-completed" : "") + (q.status === "locked" ? " is-locked" : "");
                 const head = document.createElement("div");
                 head.className = "quest-card-header";
                 const title = document.createElement("strong");
                 title.textContent = `${q.id}. ${q.title}`;
                 const status = document.createElement("span");
                 status.className = "item-quantity";
-                status.textContent = q.status === "completed"
-                    ? "✓ Completed"
-                    : q.status === "active"
-                        ? `Active (${q.progress}/${q.targetCount})`
-                        : "Locked";
+                status.textContent = q.status === "completed" ? "✓ Completed" : q.status === "active" ? `Active (${q.progress}/${q.targetCount})` : "Locked";
                 head.append(title, status);
-
                 const desc = document.createElement("p");
                 desc.textContent = `${q.description} — Location: ${q.mapName}`;
                 const rew = document.createElement("span");
                 rew.className = "item-card-stats";
                 rew.textContent = `Rewards: +${q.xpReward} XP · +${q.goldReward} Gold${q.rewardItemName ? ` · ${q.rewardItemName}` : ""}`;
-
                 card.append(head, desc, rew);
                 list.append(card);
             });
@@ -1040,7 +1645,7 @@
         if (questsOverlay) questsOverlay.hidden = false;
     }
 
-    // Ancient Puzzle Altar Modal (Sequence, Lights-Out Braziers, Riddle Obelisks)
+    // Ancient Puzzle Altar Modal
     function openPuzzle(puzzle) {
         if (battleActive || battleStarting || transitioning) return;
         if (solvedPuzzles.has(puzzle.key)) {
@@ -1049,12 +1654,10 @@
         }
         closeAllModals();
         puzzleOpen = true;
-
         const titleEl = document.getElementById("puzzle-title");
         const hintEl = document.getElementById("puzzle-hint");
         const stageEl = document.getElementById("puzzle-stage");
         const feedbackEl = document.getElementById("puzzle-feedback");
-
         if (titleEl) titleEl.textContent = puzzle.title;
         if (hintEl) hintEl.textContent = puzzle.hint;
         if (feedbackEl) feedbackEl.textContent = `Reward: +${puzzle.xpReward} XP & +${puzzle.goldReward} Gold`;
@@ -1063,13 +1666,10 @@
 
         const submitAttempt = async (attempt) => {
             try {
-                const result = await postGameAction({
-                    action: "solve_puzzle",
-                    puzzle_key: puzzle.key,
-                    attempt
-                });
+                const result = await postGameAction({ action: "solve_puzzle", puzzle_key: puzzle.key, attempt });
                 if (audio) audio.play("puzzle");
                 solvedPuzzles.add(puzzle.key);
+                syncProgressionMeta(result);
                 if (result.player) updateHud(result.player);
                 if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
                 if (result.leveled_up) showLevelUp(Number(result.player.level));
@@ -1119,9 +1719,7 @@
                         if (n >= 0 && n < state.length) state[n] = !state[n];
                     });
                     renderBraziers();
-                    if (state.every(Boolean)) {
-                        void submitAttempt(state);
-                    }
+                    if (state.every(Boolean)) void submitAttempt(state);
                 });
                 stageEl.append(btn);
                 return btn;
@@ -1143,7 +1741,6 @@
                 stageEl.append(btn);
             });
         }
-
         if (puzzleOverlay) puzzleOverlay.hidden = false;
     }
 
@@ -1162,6 +1759,7 @@
             if (result.player) updateHud(result.player);
             if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
             if (!result.alreadyOpened && audio) audio.play("chest");
+            addFloatingText("TREASURE!", chest.x, chest.y - 20, "#ffd866", 13);
             showTreasureToast(result.message);
         } catch (error) {
             showGameStatus(error.message);
@@ -1170,60 +1768,147 @@
         }
     }
 
-    // Tactical Turn-Based Combat
-    function updateIntentBadge(intent) {
-        if (!battleIntentBadge) return;
-        if (intent === "charging") {
-            battleIntentBadge.textContent = "⚡ Enemy Winding Up Heavy Blow — Use DEFEND to Parry!";
-            battleIntentBadge.hidden = false;
-        } else if (intent === "guarding") {
-            battleIntentBadge.textContent = "🛡 Enemy Guard Raised — Use POWER STRIKE to Shatter!";
-            battleIntentBadge.hidden = false;
-        } else {
-            battleIntentBadge.hidden = true;
+    // Boss Cutscene Banner & Battle Engagement
+    async function triggerEncounterWithBanner(enemy) {
+        if (isBusy()) return;
+        if (enemy.isBoss && bossBanner && bossBannerTitle && bossBannerSub) {
+            bossBannerActive = true;
+            keys.clear();
+            bossBannerTitle.textContent = enemy.name;
+            bossBannerSub.textContent = `${currentMap.region} · Sovereign Encounter`;
+            bossBanner.hidden = false;
+            if (audio) {
+                audio.play("bossIntro");
+                audio.setMusicMode("boss");
+            }
+            await new Promise((r) => window.setTimeout(r, 950));
+            bossBanner.hidden = true;
+            bossBannerActive = false;
+        }
+        await startBattle(enemy);
+    }
+
+    function updateIntentAndStatusUI() {
+        if (!battleMonster) return;
+        if (battleIntentBadge) {
+            if (battleMonster.intent === "charging") {
+                battleIntentBadge.textContent = "⚡ Heavy Charge — DEFEND to Parry!";
+                battleIntentBadge.hidden = false;
+            } else if (battleMonster.intent === "guarding") {
+                battleIntentBadge.textContent = "🛡 Fortified Guard — POWER STRIKE to Shatter!";
+                battleIntentBadge.hidden = false;
+            } else {
+                battleIntentBadge.hidden = true;
+            }
+        }
+        if (battleWeaknessBadge) {
+            if (battleMonster.weakness) {
+                battleWeaknessBadge.textContent = `Weak: ${String(battleMonster.weakness).toUpperCase()} (+35%)`;
+                battleWeaknessBadge.hidden = false;
+            } else {
+                battleWeaknessBadge.hidden = true;
+            }
+        }
+        if (battleMonsterStatuses) {
+            battleMonsterStatuses.textContent = "";
+            const icons = { burn: "🔥", chill: "❄️", poison: "☠️", bleed: "🩸", stun: "⚡" };
+            Object.entries(battleMonster.statuses || {}).forEach(([k, turns]) => {
+                if (Number(turns) <= 0) return;
+                const chip = document.createElement("span");
+                chip.className = `status-chip is-${k}`;
+                chip.textContent = `${icons[k] || "•"} ${k} (${turns})`;
+                battleMonsterStatuses.append(chip);
+            });
+        }
+        if (battlePlayerBarrier) {
+            battlePlayerBarrier.hidden = playerBarrier <= 0;
+            battlePlayerBarrier.textContent = `🛡 Barrier ${playerBarrier}`;
+        }
+        if (battlePlayerFury) {
+            battlePlayerFury.hidden = playerFuryTurns <= 0;
+            battlePlayerFury.textContent = `⚔ Fury (${playerFuryTurns})`;
         }
     }
 
-    async function startBattle(enemy) {
-        if (isBusy()) return;
+    function refreshClassSkillButtons(disabled) {
+        const cls = (gameData.classes || {})[currentPlayer.heroClass] || null;
+        const skills = cls?.skills || [];
+        [skillBtn1, skillBtn2].forEach((btn, idx) => {
+            if (!btn) return;
+            const sk = skills[idx];
+            if (!sk) {
+                btn.hidden = true;
+                return;
+            }
+            btn.hidden = false;
+            btn.textContent = `${sk.name} (${sk.mpCost} MP)`;
+            btn.title = sk.description;
+            btn.dataset.skillKey = sk.key;
+            btn.disabled = disabled || Number(currentPlayer.mp || 0) < Number(sk.mpCost) || battleFinished;
+        });
+    }
+
+    async function startBattle(enemy, isRift = false, riftFloor = 1) {
+        if (battleStarting || battleActive || transitioning) return;
+        closeAllModals();
         battleStarting = true;
         keys.clear();
         showGameStatus("");
 
         try {
-            const result = await postGameAction({
-                action: "start_battle",
-                monster_id: Number(enemy.id),
-                slime_index: enemy.slimeIndex ?? -1,
-                spawn_slot: enemy.uid,
-                x: Math.round(player.x),
-                y: Math.round(player.y)
-            });
-            activeEncounter = enemy;
+            const payload = isRift
+                ? { action: "start_rift_battle", floor: Number(riftFloor) }
+                : {
+                    action: "start_battle",
+                    monster_id: Number(enemy.id),
+                    slime_index: enemy.slimeIndex ?? -1,
+                    spawn_slot: enemy.uid,
+                    x: Math.round(player.x),
+                    y: Math.round(player.y)
+                };
+            const result = await postGameAction(payload);
+            battleIsRift = Boolean(result.isRift);
+            battleRiftFloor = Number(result.riftFloor || 0);
+            activeEncounter = isRift ? null : enemy;
             battleMonster = {
-                ...enemy,
+                ...(enemy || {}),
                 ...result.monster,
                 hp: Number(result.monster.hp),
                 maxHp: Number(result.monster.maxHp),
-                intent: result.monster.intent || "normal"
+                intent: result.monster.intent || "normal",
+                statuses: result.monster.statuses || {},
+                weakness: result.monster.weakness || null
             };
             powerStrikeCooldown = Number(result.powerStrikeCooldown || 0);
+            playerBarrier = Number(result.playerBarrier || 0);
+            playerFuryTurns = Number(result.playerFuryTurns || 0);
             battleActive = true;
             battleFinished = false;
             updateHud(result.player);
             if (result.quests) questChain = result.quests;
             updateQuestUI(result.quest);
+            updateMusicForCurrentMap();
 
             if (battleOverlay) battleOverlay.hidden = false;
+            if (battleRiftNext) battleRiftNext.hidden = true;
+            if (battleComboFlash) battleComboFlash.hidden = true;
+            if (battleKicker) {
+                battleKicker.textContent = battleIsRift
+                    ? `Endless Astral Rift · Floor ${battleRiftFloor}${result.riftModifier ? ` (${result.riftModifier.name})` : ""}`
+                    : `Tactical Encounter · ${(battleMonster.aiType || "patrol").toUpperCase()} AI`;
+            }
             const battleTitle = document.getElementById("battle-title");
-            if (battleTitle) battleTitle.textContent = `${battleMonster.name} engages!`;
-            if (battleLog) battleLog.textContent = `Tactical encounter (${enemy.aiType || "patrol"} AI). Choose your move.`;
+            if (battleTitle) battleTitle.textContent = `${battleMonster.name}`;
+            if (battleLog) {
+                battleLog.textContent = battleIsRift && result.riftModifier
+                    ? `Rift Modifier: ${result.riftModifier.desc}`
+                    : "Choose your action—exploit weaknesses & combo statuses!";
+            }
             if (runButton) runButton.textContent = "Run";
-            updateIntentBadge(battleMonster.intent);
             updateBattleUI();
             setBattleButtonsDisabled(false);
         } catch (error) {
-            blockedEncounterKey = enemy.uid;
+            if (enemy) blockedEncounterKey = enemy.uid;
             showGameStatus(error.message);
         } finally {
             battleStarting = false;
@@ -1231,49 +1916,49 @@
     }
 
     function setBattleButtonsDisabled(disabled) {
-        if (attackButton) attackButton.disabled = disabled;
+        if (attackButton) attackButton.disabled = disabled || battleFinished;
         if (defendButton) defendButton.disabled = disabled || battleFinished;
-        if (potionButton) potionButton.disabled = disabled || potionCount <= 0;
+        if (potionButton) potionButton.disabled = disabled || potionCount <= 0 || battleFinished;
         if (powerStrikeButton) {
-            powerStrikeButton.textContent = powerStrikeCooldown > 0
-                ? `Power (${powerStrikeCooldown})`
-                : "Power Strike";
+            powerStrikeButton.textContent = powerStrikeCooldown > 0 ? `Power (${powerStrikeCooldown})` : "Power Strike";
             powerStrikeButton.disabled = disabled || powerStrikeCooldown > 0 || battleFinished;
         }
+        refreshClassSkillButtons(disabled);
         if (runButton) runButton.disabled = disabled;
     }
 
     function updateBattleUI() {
         if (!battleActive || !battleMonster) return;
-        const playerName = document.getElementById("battle-player-name");
-        const playerHpText = document.getElementById("battle-player-hp-text");
-        const playerHpBar = document.getElementById("battle-player-hp-bar");
-        const monsterName = document.getElementById("battle-monster-name");
-        const monsterHpText = document.getElementById("battle-monster-hp-text");
-        const monsterHpBar = document.getElementById("battle-monster-hp-bar");
-        const potionLabel = document.getElementById("battle-potion-count");
-
         const pMax = Math.max(1, Number(currentPlayer.maxHp));
+        const pMpMax = Math.max(1, Number(currentPlayer.maxMp || 60));
         const mMax = Math.max(1, Number(battleMonster.maxHp));
         const pHp = clamp(Number(currentPlayer.hp), 0, pMax);
+        const pMp = clamp(Number(currentPlayer.mp || 0), 0, pMpMax);
         const mHp = clamp(Number(battleMonster.hp), 0, mMax);
 
-        if (playerName) playerName.textContent = currentPlayer.name;
-        if (playerHpText) playerHpText.textContent = `${pHp} / ${pMax} HP`;
-        if (playerHpBar) playerHpBar.style.width = `${Math.round((pHp / pMax) * 100)}%`;
-        if (monsterName) monsterName.textContent = battleMonster.name;
-        if (monsterHpText) monsterHpText.textContent = `${mHp} / ${mMax} HP`;
-        if (monsterHpBar) monsterHpBar.style.width = `${Math.round((mHp / mMax) * 100)}%`;
-        if (potionLabel) potionLabel.textContent = `(${potionCount})`;
-        updateIntentBadge(battleMonster.intent);
+        const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+        const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${pct}%`; };
+
+        setText("battle-player-name", currentPlayer.name);
+        setText("battle-player-hp-text", `${pHp} / ${pMax} HP`);
+        setW("battle-player-hp-bar", Math.round((pHp / pMax) * 100));
+        setW("battle-player-mp-bar", Math.round((pMp / pMpMax) * 100));
+        setText("battle-player-mp-text", `MP ${pMp}/${pMpMax}`);
+        setText("battle-monster-name", battleMonster.name);
+        setText("battle-monster-hp-text", `${mHp} / ${mMax} HP`);
+        setW("battle-monster-hp-bar", Math.round((mHp / mMax) * 100));
+        setText("battle-potion-count", `(${potionCount})`);
+
+        updateIntentAndStatusUI();
         setBattleButtonsDisabled(battleActionPending || battleFinished);
         if (battleFinished && runButton) runButton.disabled = false;
     }
 
-    function showFloatingFeedback(elementId, text) {
+    function showFloatingFeedback(elementId, text, isCrit = false) {
         const el = document.getElementById(elementId);
         if (!el) return;
         el.textContent = text;
+        el.classList.toggle("is-crit", isCrit);
         el.classList.remove("is-visible");
         void el.offsetWidth;
         el.classList.add("is-visible");
@@ -1289,7 +1974,7 @@
         window.setTimeout(() => el.classList.remove("is-hit"), 300);
     }
 
-    async function performBattleAction(action) {
+    async function performBattleAction(action, skillKey = "") {
         if (!battleActive || battleStarting || battleActionPending || battleFinished) {
             if (battleFinished && action === "run") closeBattle();
             return;
@@ -1298,30 +1983,44 @@
         setBattleButtonsDisabled(true);
 
         try {
-            const result = await postGameAction({ action });
-            if (result.powerStrikeCooldown !== undefined) {
-                powerStrikeCooldown = Math.max(0, Number(result.powerStrikeCooldown));
-            }
+            const payload = { action };
+            if (action === "cast_skill") payload.skill_key = skillKey;
+            const result = await postGameAction(payload);
+
+            if (result.powerStrikeCooldown !== undefined) powerStrikeCooldown = Math.max(0, Number(result.powerStrikeCooldown));
+            if (result.playerBarrier !== undefined) playerBarrier = Number(result.playerBarrier);
+            if (result.playerFuryTurns !== undefined) playerFuryTurns = Number(result.playerFuryTurns);
             if (result.quests) questChain = result.quests;
+            syncProgressionMeta(result);
             updateHud(result.player);
             updateQuestUI(result.quest);
             if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
             if (battleLog) battleLog.textContent = result.message;
 
+            if (battleComboFlash) {
+                if (result.comboLabel) {
+                    battleComboFlash.textContent = result.comboLabel;
+                    battleComboFlash.hidden = false;
+                } else {
+                    battleComboFlash.hidden = true;
+                }
+            }
+
             if (Number(result.damage) > 0) {
-                showFloatingFeedback("monster-damage-float", `-${result.damage}`);
+                showFloatingFeedback("monster-damage-float", result.isCrit ? `CRIT -${result.damage}!` : `-${result.damage}`, Boolean(result.isCrit));
                 shakeCombatant("monster-combatant");
             }
-            if (Number(result.healing) > 0) {
-                showFloatingFeedback("player-heal-float", `+${result.healing} HP`);
-            }
+            if (Number(result.healing) > 0) showFloatingFeedback("player-heal-float", `+${result.healing} HP`);
             if (Number(result.monsterDamage) > 0) {
                 showFloatingFeedback("player-damage-float", `-${result.monsterDamage}`);
                 shakeCombatant("player-combatant");
             }
 
             if (audio) {
-                if (action === "power_strike") audio.play("power");
+                if (result.comboLabel) audio.play("combo");
+                else if (result.isCrit) audio.play("crit");
+                else if (action === "cast_skill") audio.play("skill");
+                else if (action === "power_strike") audio.play("power");
                 else if (action === "defend") audio.play("defend");
                 else if (action === "attack" && Number(result.damage) > 0) audio.play("hit");
                 else if (action === "use_potion" && Number(result.healing) > 0) audio.play("heal");
@@ -1335,18 +2034,18 @@
                 if (result.monster) {
                     battleMonster.hp = Number(result.monster.hp);
                     battleMonster.intent = result.monster.intent || "normal";
+                    battleMonster.statuses = result.monster.statuses || {};
                 }
                 updateBattleUI();
             } else if (result.result === "victory") {
                 battleActionPending = false;
                 battleMonster.hp = 0;
                 battleMonster.intent = "normal";
+                battleMonster.statuses = {};
 
                 if (activeEncounter) {
                     mapEnemies = mapEnemies.filter((e) => e.uid !== activeEncounter.uid);
-                    if (activeEncounter.isBoss) {
-                        defeatedBossIds.add(Number(activeEncounter.id));
-                    }
+                    if (activeEncounter.isBoss) defeatedBossIds.add(Number(activeEncounter.id));
                 }
                 if (result.darkRuinsUnlocked && !gameData.darkRuinsUnlocked) {
                     gameData.darkRuinsUnlocked = true;
@@ -1366,19 +2065,13 @@
                     return;
                 }
                 battleFinished = true;
-                if (runButton) runButton.textContent = "Continue";
+                if (battleIsRift && battleRiftNext) battleRiftNext.hidden = false;
+                if (runButton) runButton.textContent = battleIsRift ? "Leave Rift" : "Continue";
                 updateBattleUI();
             } else if (result.result === "run") {
                 battleActionPending = false;
                 if (activeEncounter) {
-                    const safePos = world.findSafeRetreatPosition(
-                        currentMapId,
-                        player.x,
-                        player.y,
-                        activeEncounter.x,
-                        activeEncounter.y,
-                        playerRadius
-                    );
+                    const safePos = world.findSafeRetreatPosition(currentMapId, player.x, player.y, activeEncounter.x, activeEncounter.y, playerRadius);
                     player.x = safePos.x;
                     player.y = safePos.y;
                     blockedEncounterKey = activeEncounter.uid;
@@ -1408,18 +2101,23 @@
 
     function closeBattle() {
         battleActive = false;
+        battleIsRift = false;
         battleStarting = false;
         battleActionPending = false;
         battleFinished = false;
         powerStrikeCooldown = 0;
+        playerBarrier = 0;
+        playerFuryTurns = 0;
         activeEncounter = null;
         battleMonster = null;
         if (battleOverlay) battleOverlay.hidden = true;
+        if (battleRiftNext) battleRiftNext.hidden = true;
         if (runButton) runButton.textContent = "Run";
+        updateMusicForCurrentMap();
         keys.clear();
     }
 
-    // HUD, Toasts, and Background Position Saves
+    // HUD, Toasts & Background Position Saves
     function updateHud(playerState) {
         if (!playerState) return;
         currentPlayer = { ...currentPlayer, ...playerState };
@@ -1427,22 +2125,23 @@
 
         const maxHp = Math.max(1, Number(currentPlayer.maxHp));
         const hp = clamp(Number(currentPlayer.hp), 0, maxHp);
-        const hpText = document.getElementById("hud-hp-text");
-        const hpMeter = document.getElementById("hud-hp-meter");
-        const hpBar = document.getElementById("hud-hp-bar");
-        const xpLabel = document.getElementById("hud-xp");
-        const goldLabel = document.getElementById("hud-gold");
-        const levelLabel = document.getElementById("hud-level");
+        const maxMp = Math.max(1, Number(currentPlayer.maxMp || 60));
+        const mp = clamp(Number(currentPlayer.mp || 0), 0, maxMp);
 
-        if (hpText) hpText.textContent = `${hp} / ${maxHp}`;
-        if (hpMeter) {
-            hpMeter.setAttribute("aria-valuenow", String(hp));
-            hpMeter.setAttribute("aria-valuemax", String(maxHp));
-        }
+        const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+        setEl("hud-title-class", `${currentPlayer.activeTitle || "Adventurer"} · ${currentPlayer.className || "Knight"}`);
+        setEl("hud-hp-text", `${hp} / ${maxHp}`);
+        setEl("hud-mp-text", `${mp} / ${maxMp}`);
+        setEl("hud-xp", String(currentPlayer.xp));
+        setEl("hud-gold", String(currentPlayer.gold));
+        setEl("hud-level", `Lv. ${currentPlayer.level}`);
+
+        const hpBar = document.getElementById("hud-hp-bar");
         if (hpBar) hpBar.style.width = `${Math.round((hp / maxHp) * 100)}%`;
-        if (xpLabel) xpLabel.textContent = String(currentPlayer.xp);
-        if (goldLabel) goldLabel.textContent = String(currentPlayer.gold);
-        if (levelLabel) levelLabel.textContent = `Level ${currentPlayer.level}`;
+        const mpBar = document.getElementById("hud-mp-bar");
+        if (mpBar) mpBar.style.width = `${Math.round((mp / maxMp) * 100)}%`;
+        if (talentDot) talentDot.hidden = Number(currentPlayer.talentPoints || 0) <= 0;
+
         updateBattleUI();
     }
 
@@ -1452,11 +2151,10 @@
         const progress = Math.min(Number(questState.progress), Number(questState.targetCount));
         const target = Number(questState.targetCount);
         const complete = questState.status === "completed" || progress >= target;
-
         if (questTitleEl) questTitleEl.textContent = questState.title;
         if (questCounter) {
             questCounter.textContent = complete
-                ? "All regional objectives complete! Explore the 54 realms."
+                ? "All regional quests complete! Push the Endless Astral Rift (R)."
                 : `${questState.description || questState.title} (${progress}/${target})`;
         }
         if (questTracker) questTracker.classList.toggle("is-complete", complete);
@@ -1465,9 +2163,7 @@
     function updateMapHeader() {
         const label = `${currentMap.name} — Lv.${currentMap.level} (${currentMap.difficulty})`;
         if (locationTitle) locationTitle.textContent = label;
-        if (regionLabel) {
-            regionLabel.textContent = `${currentMap.region} · ${discoveredMapIds.size}/${gameData.worldMaps.length} Realms Discovered`;
-        }
+        if (regionLabel) regionLabel.textContent = `${currentMap.region} · ${discoveredMapIds.size}/${gameData.worldMaps.length} Realms Discovered`;
         canvas.setAttribute("aria-label", `${label} game world`);
         document.title = `${currentMap.name} | Realm of Legends`;
     }
@@ -1481,7 +2177,7 @@
     function showLevelUp(level) {
         if (!levelUpToast) return;
         window.clearTimeout(levelUpTimeout);
-        levelUpToast.textContent = `LEVEL UP! Level ${level}`;
+        levelUpToast.textContent = `LEVEL UP! Lv.${level} (+1 Talent Point)`;
         levelUpToast.hidden = false;
         levelUpToast.classList.remove("is-visible");
         void levelUpToast.offsetWidth;
@@ -1489,7 +2185,7 @@
         levelUpTimeout = window.setTimeout(() => {
             levelUpToast.classList.remove("is-visible");
             levelUpToast.hidden = true;
-        }, 2600);
+        }, 2800);
     }
 
     function showTreasureToast(message) {
@@ -1503,17 +2199,15 @@
         treasureToastTimeout = window.setTimeout(() => {
             treasureToast.classList.remove("is-visible");
             treasureToast.hidden = true;
-        }, 3300);
+        }, 3400);
     }
 
     function showVictoryScreen(stats) {
         if (!victoryOverlay || !stats) return;
-        const level = document.getElementById("final-level");
-        const gold = document.getElementById("final-gold");
-        const monsters = document.getElementById("final-monsters");
-        if (level) level.textContent = String(stats.level);
-        if (gold) gold.textContent = String(stats.gold);
-        if (monsters) monsters.textContent = String(stats.monstersDefeated);
+        const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+        setEl("final-level", stats.level);
+        setEl("final-gold", stats.gold);
+        setEl("final-monsters", stats.monstersDefeated);
         victoryOpen = true;
         keys.clear();
         victoryOverlay.hidden = false;
@@ -1549,17 +2243,13 @@
     function savePlayerPosition() {
         if (!positionDirty || transitioning) return Promise.resolve();
         if (pendingPositionSave) return pendingPositionSave;
-
         const revision = positionRevision;
         const mapId = currentMapId;
-        const x = Math.round(player.x);
-        const y = Math.round(player.y);
-
         pendingPositionSave = postGameAction({
             action: "save_position",
             map_id: mapId,
-            x,
-            y
+            x: Math.round(player.x),
+            y: Math.round(player.y)
         }).then(() => {
             if (revision === positionRevision && mapId === currentMapId) {
                 positionDirty = false;
@@ -1573,7 +2263,6 @@
             pendingPositionSave = null;
             if (positionDirty && !transitioning) schedulePositionSave(5000);
         });
-
         return pendingPositionSave;
     }
 
@@ -1597,19 +2286,18 @@
         }).catch(() => {});
     }
 
-    function updateSoundToggle() {
-        if (!soundToggle) return;
+    function updateAudioToggles() {
         const available = audio && audio.isAvailable();
-        soundToggle.disabled = !available;
-        soundToggle.textContent = available && audio.isMuted() ? "Unmute" : "Mute";
-        soundToggle.setAttribute("aria-pressed", String(Boolean(available && audio.isMuted())));
-    }
-
-    function toggleSound() {
-        if (!audio || !audio.isAvailable()) return;
-        audio.unlock();
-        audio.setMuted(!audio.isMuted());
-        updateSoundToggle();
+        if (soundToggle) {
+            soundToggle.disabled = !available;
+            soundToggle.textContent = available && audio.isMuted() ? "SFX OFF" : "SFX";
+            soundToggle.setAttribute("aria-pressed", String(Boolean(available && audio.isMuted())));
+        }
+        if (bgmToggle && audio && typeof audio.isBgmMuted === "function") {
+            bgmToggle.disabled = !available;
+            bgmToggle.textContent = available && audio.isBgmMuted() ? "BGM OFF" : "BGM";
+            bgmToggle.setAttribute("aria-pressed", String(Boolean(available && audio.isBgmMuted())));
+        }
     }
 
     function frame(time) {
@@ -1622,13 +2310,16 @@
             player,
             enemies: mapEnemies,
             traps: mapTraps,
+            worldEvent,
+            companionState: { key: currentPlayer.activeCompanion || "wisp", x: companionPos.x, y: companionPos.y },
             openedTreasures,
             solvedPuzzles,
             darkRuinsUnlocked: gameData.darkRuinsUnlocked,
             ashenCitadelUnlocked: gameData.ashenCitadelUnlocked,
             astralUnlocked: gameData.astralUnlocked
         });
-        renderer.drawPlayer(time, player, currentPlayer.name);
+        renderer.drawPlayer(time, player, currentPlayer.name, currentPlayer, dashTrail);
+        renderer.drawFloatingTexts(floatingTexts);
 
         if (coordinateLabel) {
             coordinateLabel.textContent = `X ${Math.round(player.x)} · Y ${Math.round(player.y)}`;
@@ -1641,65 +2332,51 @@
         window.requestAnimationFrame(frame);
     }
 
-    // Input & Button Bindings
+    // Input & Hotkeys
     window.addEventListener("keydown", (event) => {
         const key = event.key.toLowerCase();
-
+        if (key === " " || key === "shift") {
+            if (!isBusy()) {
+                event.preventDefault();
+                triggerDash();
+            }
+            return;
+        }
         if (key === "m") {
             event.preventDefault();
-            toggleSound();
+            if (audio && audio.isAvailable()) {
+                audio.unlock();
+                audio.setMuted(!audio.isMuted());
+                updateAudioToggles();
+            }
             return;
         }
-        if (key === "tab") {
-            event.preventDefault();
-            if (worldmapOpen) closeAllModals();
-            else openWorldMap();
-            return;
-        }
-        if (key === "f") {
-            event.preventDefault();
-            if (forgeOpen) closeAllModals();
-            else openForge();
-            return;
-        }
-        if (key === "q") {
-            event.preventDefault();
-            if (questsOpen) closeAllModals();
-            else openQuests();
-            return;
-        }
-        if (key === "i") {
-            event.preventDefault();
-            if (inventoryOpen) closeAllModals();
-            else openInventory();
-            return;
-        }
+        if (key === "tab") { event.preventDefault(); worldmapOpen ? closeAllModals() : openWorldMap(); return; }
+        if (key === "k") { event.preventDefault(); heroOpen ? closeAllModals() : openHero("talents"); return; }
+        if (key === "f") { event.preventDefault(); forgeOpen ? closeAllModals() : openForge("upgrade"); return; }
+        if (key === "r") { event.preventDefault(); riftOpen ? closeAllModals() : openRift(); return; }
+        if (key === "b") { event.preventDefault(); bestiaryOpen ? closeAllModals() : openBestiary(); return; }
+        if (key === "q") { event.preventDefault(); questsOpen ? closeAllModals() : openQuests(); return; }
+        if (key === "i") { event.preventDefault(); inventoryOpen ? closeAllModals() : openInventory(); return; }
         if (key === "escape") {
             event.preventDefault();
-            if (victoryOpen) {
-                victoryOpen = false;
-                if (victoryOverlay) victoryOverlay.hidden = true;
-            } else if (battleActive && !battleActionPending) {
-                void performBattleAction("run");
-            } else if (isAnyModalOpen()) {
-                closeAllModals();
-            }
+            if (victoryOpen) { victoryOpen = false; if (victoryOverlay) victoryOverlay.hidden = true; }
+            else if (battleActive && !battleActionPending) void performBattleAction("run");
+            else if (isAnyModalOpen()) closeAllModals();
             keys.clear();
             return;
         }
         if (key === "e") {
             event.preventDefault();
-            if (battleActive || battleStarting || transitioning || chestOpening || trapDamagePending) return;
-            if (isAnyModalOpen()) {
-                closeAllModals();
-                return;
-            }
+            if (battleActive || battleStarting || transitioning || bossBannerActive || chestOpening || trapDamagePending) return;
+            if (isAnyModalOpen()) { closeAllModals(); return; }
             const near = getNearbyInteractable();
             if (!near) return;
-            if (near.kind === "npc") openNpcDialogue(near.data);
+            if (near.kind === "shrine") { closeAllModals(); shrineOpen = true; if (shrineOverlay) shrineOverlay.hidden = false; }
+            else if (near.kind === "npc") openNpcDialogue(near.data);
             else if (near.kind === "chest") void openTreasureChest(near.data);
             else if (near.kind === "puzzle") openPuzzle(near.data);
-            else if (near.kind === "boss") void startBattle(near.data);
+            else if (near.kind === "boss") void triggerEncounterWithBanner(near.data);
             else if (near.kind === "waystone") void restAtSanctuary(true);
             return;
         }
@@ -1713,22 +2390,45 @@
     window.addEventListener("blur", () => keys.clear());
     window.addEventListener("pagehide", sendFinalPositionSave);
 
-    if (dialogueClose) dialogueClose.addEventListener("click", closeAllModals);
-    document.getElementById("shop-close")?.addEventListener("click", closeAllModals);
-    document.getElementById("shop-open-forge")?.addEventListener("click", openForge);
-    document.getElementById("forge-close")?.addEventListener("click", closeAllModals);
-    document.getElementById("inventory-close")?.addEventListener("click", closeAllModals);
-    document.getElementById("worldmap-close")?.addEventListener("click", closeAllModals);
-    document.getElementById("quests-close")?.addEventListener("click", closeAllModals);
-    document.getElementById("puzzle-close")?.addEventListener("click", closeAllModals);
+    // Clickable Waystone nodes on the Graphical Atlas Canvas
+    if (atlasCanvas) {
+        atlasCanvas.addEventListener("click", (event) => {
+            const rect = atlasCanvas.getBoundingClientRect();
+            const scaleX = atlasCanvas.width / Math.max(1, rect.width);
+            const scaleY = atlasCanvas.height / Math.max(1, rect.height);
+            const cx = (event.clientX - rect.left) * scaleX;
+            const cy = (event.clientY - rect.top) * scaleY;
+            const hit = atlasNodes.find((n) => n.disc && n.hasWaystone && n.id !== currentMapId && Math.hypot(cx - n.x, cy - n.y) <= 12);
+            if (hit) void transitionToMap(hit.id, true);
+        });
+    }
 
+    // Modal close & tab listeners
+    [
+        "dialogue-close", "shop-close", "forge-close", "hero-close", "inventory-close",
+        "worldmap-close", "bestiary-close", "rift-close", "quests-close", "puzzle-close", "shrine-close"
+    ].forEach((id) => document.getElementById(id)?.addEventListener("click", closeAllModals));
+
+    document.getElementById("shop-open-forge")?.addEventListener("click", () => openForge("upgrade"));
     document.getElementById("worldmap-toggle")?.addEventListener("click", () => (worldmapOpen ? closeAllModals() : openWorldMap()));
+    document.getElementById("hero-toggle")?.addEventListener("click", () => (heroOpen ? closeAllModals() : openHero("talents")));
+    document.getElementById("forge-toggle")?.addEventListener("click", () => (forgeOpen ? closeAllModals() : openForge("upgrade")));
+    document.getElementById("rift-toggle")?.addEventListener("click", () => (riftOpen ? closeAllModals() : openRift()));
+    document.getElementById("bestiary-toggle")?.addEventListener("click", () => (bestiaryOpen ? closeAllModals() : openBestiary()));
     document.getElementById("quests-toggle")?.addEventListener("click", () => (questsOpen ? closeAllModals() : openQuests()));
-    document.getElementById("forge-toggle")?.addEventListener("click", () => (forgeOpen ? closeAllModals() : openForge()));
     document.getElementById("inventory-toggle")?.addEventListener("click", () => (inventoryOpen ? closeAllModals() : openInventory()));
-    document.getElementById("continue-exploring")?.addEventListener("click", () => {
-        victoryOpen = false;
-        if (victoryOverlay) victoryOverlay.hidden = true;
+    document.getElementById("continue-exploring")?.addEventListener("click", () => { victoryOpen = false; if (victoryOverlay) victoryOverlay.hidden = true; });
+
+    document.getElementById("shrine-blessing-btn")?.addEventListener("click", () => void claimWorldEvent("fortune_shrine", "blessing"));
+    document.getElementById("shrine-sacrifice-btn")?.addEventListener("click", () => void claimWorldEvent("fortune_shrine", "sacrifice"));
+    document.getElementById("rift-enter-btn")?.addEventListener("click", () => {
+        const fl = Number(document.getElementById("rift-floor-input")?.value || 1);
+        void startBattle(null, true, fl);
+    });
+    document.getElementById("rift-next-floor-btn")?.addEventListener("click", () => {
+        const nextFloor = battleRiftFloor + 1;
+        closeBattle();
+        void startBattle(null, true, nextFloor);
     });
 
     document.querySelectorAll("#shop-filter-tabs .filter-tab").forEach((tab) => {
@@ -1739,21 +2439,40 @@
             renderShop();
         });
     });
+    document.querySelectorAll("#forge-tabs .filter-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll("#forge-tabs .filter-tab").forEach((t) => t.classList.remove("is-active"));
+            tab.classList.add("is-active");
+            forgeTab = tab.getAttribute("data-forge-tab") || "upgrade";
+            renderForge();
+        });
+    });
+    document.querySelectorAll("#hero-tabs .filter-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll("#hero-tabs .filter-tab").forEach((t) => t.classList.remove("is-active"));
+            tab.classList.add("is-active");
+            heroTab = tab.getAttribute("data-hero-tab") || "talents";
+            renderHero();
+        });
+    });
 
-    if (soundToggle && audio) soundToggle.addEventListener("click", toggleSound);
+    if (soundToggle && audio) soundToggle.addEventListener("click", () => { audio.unlock(); audio.setMuted(!audio.isMuted()); updateAudioToggles(); });
+    if (bgmToggle && audio && typeof audio.setBgmMuted === "function") bgmToggle.addEventListener("click", () => { audio.unlock(); audio.setBgmMuted(!audio.isBgmMuted()); updateAudioToggles(); });
     if (audio) {
-        window.addEventListener("realm-audio-unavailable", updateSoundToggle);
+        window.addEventListener("realm-audio-unavailable", updateAudioToggles);
         window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
         window.addEventListener("keydown", () => audio.unlock(), { once: true });
     }
 
-    if (attackButton) attackButton.addEventListener("click", () => performBattleAction("attack"));
-    if (powerStrikeButton) powerStrikeButton.addEventListener("click", () => performBattleAction("power_strike"));
-    if (defendButton) defendButton.addEventListener("click", () => performBattleAction("defend"));
-    if (potionButton) potionButton.addEventListener("click", () => performBattleAction("use_potion"));
-    if (runButton) runButton.addEventListener("click", () => performBattleAction("run"));
+    if (skillBtn1) skillBtn1.addEventListener("click", () => void performBattleAction("cast_skill", skillBtn1.dataset.skillKey || ""));
+    if (skillBtn2) skillBtn2.addEventListener("click", () => void performBattleAction("cast_skill", skillBtn2.dataset.skillKey || ""));
+    if (attackButton) attackButton.addEventListener("click", () => void performBattleAction("attack"));
+    if (powerStrikeButton) powerStrikeButton.addEventListener("click", () => void performBattleAction("power_strike"));
+    if (defendButton) defendButton.addEventListener("click", () => void performBattleAction("defend"));
+    if (potionButton) potionButton.addEventListener("click", () => void performBattleAction("use_potion"));
+    if (runButton) runButton.addEventListener("click", () => void performBattleAction("run"));
 
-    updateSoundToggle();
+    updateAudioToggles();
     updateHud(currentPlayer);
     updateQuestUI(questState);
     syncMapState();
@@ -1761,17 +2480,22 @@
 
     if (gameData.activeBattle) {
         const ab = gameData.activeBattle;
-        activeEncounter = mapEnemies.find((e) => Number(e.id) === Number(ab.monsterId)) || null;
+        battleIsRift = Boolean(ab.isRift);
+        battleRiftFloor = Number(ab.riftFloor || 0);
+        activeEncounter = battleIsRift ? null : (mapEnemies.find((e) => Number(e.id) === Number(ab.monsterId)) || null);
         battleMonster = {
             id: Number(ab.monsterId),
             name: ab.monsterName || "Monster",
             hp: Number(ab.monsterHp),
             maxHp: Number(ab.monsterMaxHp || ab.monsterHp),
+            weakness: ab.weakness || null,
+            statuses: ab.statuses || {},
             intent: ab.intent || "normal"
         };
         battleActive = true;
         battleFinished = false;
         if (battleOverlay) battleOverlay.hidden = false;
+        updateMusicForCurrentMap();
         updateBattleUI();
     }
 
