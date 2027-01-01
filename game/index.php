@@ -367,6 +367,7 @@ $gameData = [
             <div class="hud-resource"><span>XP</span><strong id="hud-xp"><?= (int) $player['xp'] ?></strong></div>
             <div class="hud-resource"><span>Gold</span><strong id="hud-gold"><?= (int) $player['gold'] ?></strong></div>
             <div class="hud-actions">
+                <span class="save-indicator" id="save-indicator" role="status" aria-live="polite" hidden>Saved</span>
                 <button class="hud-inventory-button" id="inventory-toggle" type="button">Inventory <kbd>I</kbd></button>
                 <button class="hud-sound-button" id="sound-toggle" type="button" aria-pressed="false">Mute</button>
                 <a class="hud-back" href="../character/dashboard.php">Back to Dashboard</a>
@@ -511,13 +512,13 @@ $gameData = [
             </div>
 
             <p class="game-status" id="game-status" role="status" aria-live="polite" hidden></p>
-            <p class="game-controls">
-                <span>Move</span>
-                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
-                <span>or</span>
-                <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
-                <span class="control-hint">Move with WASD / arrows · E interact · I inventory</span>
-            </p>
+            <ul class="control-legend" aria-label="Game controls">
+                <li><kbd>WASD / Arrows</kbd><span>Move</span></li>
+                <li><kbd>E</kbd><span>Interact / Open Chest</span></li>
+                <li><kbd>I</kbd><span>Inventory</span></li>
+                <li><kbd>M</kbd><span>Mute / Unmute Audio</span></li>
+                <li><kbd>Esc</kbd><span>Close / Run from Battle</span></li>
+            </ul>
         </section>
     </main>
 

@@ -1,6 +1,6 @@
 # Realm of Legends: The Lost Kingdom
 
-A 2D single-player, top-down RPG web game built around exploring a fantasy world and developing a character.
+Realm of Legends is a 2D single-player, top-down RPG web game. Explore a fantasy kingdom, develop your hero, and face the Shadow Knight.
 
 ## Tech stack
 
@@ -9,26 +9,42 @@ A 2D single-player, top-down RPG web game built around exploring a fantasy world
 - MySQL and phpMyAdmin
 - XAMPP for local development
 
-## Features implemented
+## Features
 
-- Player registration and login with hashed passwords
-- Character creation with starting stats, progress, and inventory
-- Canvas-based Emerald Village and Shadow Forest with keyboard movement, collisions, NPCs, and map travel
-- Dark Ruins with stone corridors, torchlight, a one-time treasure chest, and the Shadow Knight final boss
-- Turn-based Forest Slime combat, quest progress, and rewards
-- Village Merchant shop with server-validated purchases
-- Inventory management, consumable Health Potions, and weapon/shield equipment bonuses
-- Wild Goblin mini-boss with persistent victory logging
-- Final-boss victory screen with saved battle rewards and endgame stats
-- XP-based level-ups, Power Strike cooldowns, battle feedback, and synthesized sound effects
-- Character HUD showing health, experience, and gold
+- Account registration and login with securely hashed passwords
+- Character creation and saved character progress
+- Three explorable maps: Emerald Village, Shadow Forest, and Dark Ruins
+- Canvas movement, map transitions, and collision detection
+- Village Elder dialogue and the Pembersihan Hutan slime quest
+- Merchant shop, inventory, potions, and weapon/shield equipment
+- Turn-based combat, Forest Slimes, the Wild Goblin mini-boss, and the Shadow Knight final boss
+- XP-based level-ups, Power Strike, battle logs, and combat feedback
+- Synthesized Web Audio sound effects with a mute toggle
+- One-time treasure chest rewards and a final victory screen
+- Automatic position/map saving, including on map travel and page exit
 
-## Run locally
+## Local setup
 
-1. Install XAMPP, place this project in `C:\xampp\htdocs\realm-of-legends`, and start Apache and MySQL.
-2. Create a MySQL database named `realm_of_legends` in phpMyAdmin. Import the schema and seed data. If you include a database export in the repository, place a sanitized dump at `database/realm_of_legends.sql`.
-3. Import `database/phase9.sql` into the `realm_of_legends` database to seed Dark Ruins and the Shadow Knight and create the per-character treasure record table. The migration is safe to re-run.
-4. Copy `config/database.example.php` to `config/database.php` and adjust the connection values if your local setup differs. The example uses host `127.0.0.1`, port `3307`, user `root`, and an empty password. **XAMPP commonly uses port `3306`; use the MySQL port configured on your machine.**
-5. Open [http://localhost/realm-of-legends/](http://localhost/realm-of-legends/) in your browser and register an account.
+1. Install XAMPP and place the project at `C:\xampp\htdocs\realm-of-legends`.
+2. Start Apache and MySQL from the XAMPP Control Panel.
+3. In phpMyAdmin, create a database named `realm_of_legends` and use `utf8mb4`.
+4. Import the SQL files into that database in this order:
+   1. `database/schema.sql` — creates the ten core tables.
+   2. `database/seed.sql` — inserts the initial maps, items, monsters, and quest.
+   3. `database/phase9.sql` — adds the Dark Ruins, Shadow Knight, and persistent treasure table.
+   
+   The seed and Phase 9 migration are safe to re-run. The SQL files contain catalog data only, not player accounts.
+5. Configure `config/database.php` for your local MySQL installation. The current XAMPP settings are host `127.0.0.1`, port `3307`, database `realm_of_legends`, username `root`, and an empty password. If MySQL uses a different port on your machine, update the port value.
+6. Open [http://localhost/realm-of-legends/](http://localhost/realm-of-legends/) and register an account.
 
-Keep local credentials and private user data out of commits. Review any SQL export and remove real account data before publishing it.
+If `config/database.php` is not present, copy `config/database.example.php` to that path and update its connection values. Do not commit local credentials or SQL exports containing real user/character data.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `WASD` or Arrow keys | Move |
+| `E` | Interact with NPCs or open the nearby chest |
+| `I` | Open or close inventory |
+| `M` | Mute or unmute audio |
+| `Escape` | Close a modal or run from battle |

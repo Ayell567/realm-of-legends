@@ -19,6 +19,7 @@
     const runButton = document.getElementById("battle-run");
     const soundToggle = document.getElementById("sound-toggle");
     const levelUpToast = document.getElementById("level-up-toast");
+    const saveIndicator = document.getElementById("save-indicator");
     const treasureToast = document.getElementById("treasure-toast");
     const shopOverlay = document.getElementById("shop-overlay");
     const shopItemsElement = document.getElementById("shop-items");
@@ -42,19 +43,17 @@
     const width = canvas.width;
     const height = canvas.height;
     const tileSize = 40;
-    const defaultVillageSpawn =
-        Number(gameData.map.id) === Number(gameData.maps.village) &&
-        gameData.player.x === 120 && gameData.player.y === 120;
-    const initialPosition = defaultVillageSpawn
-        ? { x: 400, y: 320 }
-        : gameData.player;
     const player = {
-        x: clamp(initialPosition.x, 16, width - 16),
-        y: clamp(initialPosition.y, 16, height - 16),
+        x: clamp(gameData.player.x, 16, width - 16),
+        y: clamp(gameData.player.y, 16, height - 16),
         facing: "down",
         moving: false,
         walkTime: 0
     };
+    let positionDirty =
+        Math.round(player.x) !== Math.round(Number(gameData.player.x)) ||
+        Math.round(player.y) !== Math.round(Number(gameData.player.y));
+    let positionRevision = positionDirty ? 1 : 0;
     const keys = new Set();
     const villageTrees = [
         [62, 67], [190, 65], [710, 67], [748, 118],
@@ -125,6 +124,9 @@
     let chestOpening = false;
     let previousTime = 0;
     let levelUpTimeout = null;
+    let saveIndicatorTimeout = null;
+    let saveTimer = null;
+    let pendingPositionSave = null;
     let treasureToastTimeout = null;
 
     function clamp(value, min, max) {
@@ -912,7 +914,7 @@
         dialogueOpen = isOpen;
         if (dialogueBox) dialogueBox.hidden = !isOpen;
         if (interactionPrompt) interactionPrompt.hidden = isOpen || !isNearElder();
-        if (isOpen) keys.clear();
+        keys.clear();
     }
 
     function updateInteractionPrompt() {
@@ -1032,9 +1034,12 @@
         const distance = 190 * deltaTime;
         const nextX = player.x + dx * distance;
         const nextY = player.y + dy * distance;
+        const previousX = player.x;
+        const previousY = player.y;
         if (!collides(nextX, player.y)) player.x = nextX;
         if (!collides(player.x, nextY)) player.y = nextY;
         player.walkTime += deltaTime;
+        if (player.x !== previousX || player.y !== previousY) markPositionDirty();
     }
 
     function updateHud(playerState) {
@@ -1103,6 +1108,7 @@
     function closeVictoryScreen() {
         victoryOpen = false;
         if (victoryOverlay) victoryOverlay.hidden = true;
+        keys.clear();
     }
 
     async function openTreasureChest() {
@@ -1177,6 +1183,13 @@
         soundToggle.title = available ? "Toggle sound effects" : "Web Audio is not available in this browser";
     }
 
+    function toggleSound() {
+        if (!audio || !audio.isAvailable()) return;
+        audio.unlock();
+        audio.setMuted(!audio.isMuted());
+        updateSoundToggle();
+    }
+
     function updateQuestUI(nextQuest) {
         if (!nextQuest) return;
         questState = { ...questState, ...nextQuest };
@@ -1202,6 +1215,101 @@
         if (!gameStatus) return;
         gameStatus.textContent = message;
         gameStatus.hidden = !message;
+    }
+
+    function showSavedIndicator() {
+        if (!saveIndicator) return;
+        window.clearTimeout(saveIndicatorTimeout);
+        saveIndicator.hidden = false;
+        saveIndicator.classList.remove("is-visible");
+        void saveIndicator.offsetWidth;
+        saveIndicator.classList.add("is-visible");
+        saveIndicatorTimeout = window.setTimeout(() => {
+            saveIndicator.classList.remove("is-visible");
+            saveIndicator.hidden = true;
+        }, 1800);
+    }
+
+    function schedulePositionSave(delay = 1800) {
+        if (!positionDirty || transitioning || saveTimer !== null || pendingPositionSave) return;
+        saveTimer = window.setTimeout(() => {
+            saveTimer = null;
+            void savePlayerPosition();
+        }, delay);
+    }
+
+    function markPositionDirty() {
+        positionDirty = true;
+        positionRevision += 1;
+        schedulePositionSave();
+    }
+
+    function savePlayerPosition() {
+        if (!positionDirty || transitioning) return Promise.resolve();
+        if (pendingPositionSave) return pendingPositionSave;
+
+        const revision = positionRevision;
+        const mapId = currentMapId;
+        const x = Math.round(player.x);
+        const y = Math.round(player.y);
+        pendingPositionSave = postGameAction({
+            action: "save_position",
+            map_id: mapId,
+            x,
+            y
+        }).then(() => {
+            if (revision === positionRevision && mapId === currentMapId) {
+                positionDirty = false;
+                showSavedIndicator();
+                showGameStatus("");
+            } else {
+                positionDirty = true;
+            }
+        }).catch((error) => {
+            positionDirty = true;
+            showGameStatus(error.message);
+        }).finally(() => {
+            pendingPositionSave = null;
+            if (positionDirty && !transitioning) schedulePositionSave(5000);
+        });
+
+        return pendingPositionSave;
+    }
+
+    function sendFinalPositionSave() {
+        if (!positionDirty) return;
+        if (saveTimer !== null) {
+            window.clearTimeout(saveTimer);
+            saveTimer = null;
+        }
+
+        const payload = JSON.stringify({
+            action: "save_position",
+            map_id: currentMapId,
+            x: Math.round(player.x),
+            y: Math.round(player.y),
+            csrf_token: gameData.csrfToken
+        });
+        const beaconBody = new Blob([payload], { type: "application/json" });
+        if (navigator.sendBeacon && navigator.sendBeacon("../api/game.php", beaconBody)) return;
+
+        fetch("../api/game.php", {
+            method: "POST",
+            credentials: "same-origin",
+            keepalive: true,
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": gameData.csrfToken
+            },
+            body: payload
+        }).then(async (response) => {
+            const result = await response.json();
+            if (!response.ok || !result.ok) {
+                console.warn("Final position save failed.", result.error || response.statusText);
+            }
+        }).catch((error) => {
+            console.warn("Final position save failed.", error);
+        });
     }
 
     function itemStats(item) {
@@ -1329,6 +1437,7 @@
     function closeShop() {
         shopOpen = false;
         if (shopOverlay) shopOverlay.hidden = true;
+        keys.clear();
     }
 
     function openInventory() {
@@ -1344,6 +1453,7 @@
     function closeInventory() {
         inventoryOpen = false;
         if (inventoryOverlay) inventoryOverlay.hidden = true;
+        keys.clear();
     }
 
     async function performInventoryAction(payload, button) {
@@ -1393,11 +1503,20 @@
             transitioning || battleActive || battleStarting || dialogueOpen ||
             shopOpen || inventoryOpen || victoryOpen || chestOpening
         ) return;
+        if (saveTimer !== null) {
+            window.clearTimeout(saveTimer);
+            saveTimer = null;
+        }
         transitioning = true;
         keys.clear();
         showGameStatus("Traveling between maps...");
 
         try {
+            if (pendingPositionSave) await pendingPositionSave;
+            if (saveTimer !== null) {
+                window.clearTimeout(saveTimer);
+                saveTimer = null;
+            }
             const result = await postGameAction({
                 action: "travel",
                 target_map_id: targetMapId,
@@ -1409,6 +1528,8 @@
             player.x = Number(result.map.x);
             player.y = Number(result.map.y);
             player.moving = false;
+            positionRevision += 1;
+            positionDirty = false;
             blockedEncounterKey = null;
             setDialogueOpen(false);
             closeShop();
@@ -1427,11 +1548,13 @@
                 shadowKnight = null;
             }
             updateMapHeader();
+            showSavedIndicator();
             showGameStatus(`You arrived at ${currentMapName}.`);
         } catch (error) {
             showGameStatus(error.message);
         } finally {
             transitioning = false;
+            if (positionDirty) schedulePositionSave(5000);
         }
     }
 
@@ -1571,7 +1694,7 @@
     }
 
     async function performBattleAction(action) {
-        if (!battleActive || battleStarting || battleFinished) {
+        if (!battleActive || battleStarting || battleActionPending || battleFinished) {
             if (battleFinished && action === "run") closeBattle();
             return;
         }
@@ -1684,6 +1807,7 @@
         if (battleOverlay) battleOverlay.hidden = true;
         if (runButton) runButton.textContent = "Run";
         setBattleButtonsDisabled(false);
+        keys.clear();
     }
 
     function checkMonsterEncounter() {
@@ -1740,6 +1864,12 @@
 
     window.addEventListener("keydown", (event) => {
         const key = event.key.toLowerCase();
+        if (key === "m") {
+            event.preventDefault();
+            toggleSound();
+            return;
+        }
+
         if (key === "e") {
             event.preventDefault();
             if (battleActive || battleStarting || transitioning || victoryOpen || chestOpening) return;
@@ -1777,9 +1907,13 @@
         }
 
         if (key === "escape") {
-            if (shopOpen) closeShop();
+            event.preventDefault();
+            if (victoryOpen) closeVictoryScreen();
+            else if (battleActive && !battleActionPending) performBattleAction("run");
+            else if (shopOpen) closeShop();
             else if (inventoryOpen) closeInventory();
             else if (dialogueOpen) setDialogueOpen(false);
+            keys.clear();
             return;
         }
 
@@ -1811,11 +1945,7 @@
         continueExploring.addEventListener("click", closeVictoryScreen);
     }
     if (soundToggle && audio) {
-        soundToggle.addEventListener("click", () => {
-            audio.unlock();
-            audio.setMuted(!audio.isMuted());
-            updateSoundToggle();
-        });
+        soundToggle.addEventListener("click", toggleSound);
     }
     if (audio) {
         window.addEventListener("realm-audio-unavailable", () => {
@@ -1838,6 +1968,7 @@
 
     window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
     window.addEventListener("blur", () => keys.clear());
+    window.addEventListener("pagehide", sendFinalPositionSave);
 
     if (audio) {
         window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
@@ -1847,6 +1978,7 @@
     updateMapHeader();
     updateHud(currentPlayer);
     updateQuestUI(questState);
+    if (positionDirty) schedulePositionSave();
     if (currentMapId === Number(gameData.maps.forest)) {
         initializeSlimes();
         initializeGoblin();

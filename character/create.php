@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'INSERT INTO player_progress
                     (character_id, current_map_id, pos_x, pos_y)
                  VALUES
-                    (:character_id, 1, 120, 120)'
+                    (:character_id, 1, 400, 320)'
             );
             $progressStatement->execute(['character_id' => $characterId]);
 

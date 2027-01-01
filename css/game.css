@@ -178,6 +178,34 @@
     gap: 8px;
 }
 
+.save-indicator {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 7px;
+    border: 1px solid rgba(132, 180, 111, 0.28);
+    color: #a9d295;
+    background: rgba(106, 142, 82, 0.1);
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.save-indicator[hidden] {
+    display: none;
+}
+
+.save-indicator.is-visible {
+    animation: saved-pulse 1.8s ease both;
+}
+
+@keyframes saved-pulse {
+    0% { opacity: 0; transform: translateY(2px); }
+    18%, 72% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-2px); }
+}
+
 .hud-inventory-button {
     padding: 11px 12px;
     border: 1px solid rgba(201, 154, 67, 0.42);
@@ -908,41 +936,33 @@
     cursor: not-allowed;
 }
 
-.game-controls {
+.control-legend {
     display: flex;
+    justify-content: center;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
-    margin: 20px 0 0;
-    color: #d2c7ac;
-    font-size: 11px;
+    gap: 9px 17px;
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
 }
 
-.game-controls > span:first-child {
-    margin-right: 5px;
-    color: #eee6d4;
-    font-weight: 700;
-    text-transform: uppercase;
+.control-legend li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #c7bea9;
+    font-size: 10px;
 }
 
-.game-controls > span:not(:first-child):not(.control-hint) {
-    margin: 0 3px;
-}
-
-.game-controls kbd {
-    min-width: 23px;
-    padding: 5px 6px;
+.control-legend kbd {
+    padding: 5px 7px;
     border: 1px solid rgba(201, 154, 67, 0.3);
     color: #e4d4ad;
     background: #151b19;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 10px;
     text-align: center;
-}
-
-.control-hint {
-    margin-left: auto;
-    color: #92998e;
 }
 
 @media (max-width: 850px) {
@@ -958,6 +978,10 @@
 
     .hud-actions > * {
         flex: 1;
+    }
+
+    .hud-actions > .save-indicator {
+        flex: 0 0 auto;
     }
 }
 
@@ -1048,13 +1072,19 @@
         font-size: 9px;
     }
 
-    .game-controls {
-        font-size: 10px;
+    .control-legend {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
     }
 
-    .control-hint {
-        flex-basis: 100%;
-        margin: 4px 0 0;
+    .control-legend li {
+        font-size: 9px;
+    }
+
+    .control-legend li:first-child {
+        grid-column: 1 / -1;
+        justify-content: center;
     }
 
     .feature-modal {

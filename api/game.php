@@ -223,7 +223,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     gameRespond(405, ['ok' => false, 'error' => 'Use POST for game actions.']);
 }
 
-$csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+$input = json_decode(file_get_contents('php://input'), true);
+if (!is_array($input)) {
+    gameRespond(400, ['ok' => false, 'error' => 'Invalid game request.']);
+}
+
+$csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($input['csrf_token'] ?? '');
 if (
     !isset($_SESSION['game_csrf_token']) ||
     !is_string($csrfToken) ||
@@ -232,16 +237,12 @@ if (
     gameRespond(403, ['ok' => false, 'error' => 'Your game session expired. Reload the page and try again.']);
 }
 
-$input = json_decode(file_get_contents('php://input'), true);
-if (!is_array($input)) {
-    gameRespond(400, ['ok' => false, 'error' => 'Invalid game request.']);
-}
-
 $action = $input['action'] ?? '';
 if (!in_array(
     $action,
     [
-        'travel', 'open_treasure', 'start_battle', 'attack', 'power_strike', 'use_potion', 'run',
+        'travel', 'save_position', 'open_treasure', 'start_battle', 'attack',
+        'power_strike', 'use_potion', 'run',
         'buy_item', 'equip_item', 'use_inventory_item',
     ],
     true
@@ -254,6 +255,55 @@ try {
     $player = gameLoadPlayer($pdo, (int) $_SESSION['user_id'], true);
     if (!$player) {
         gameAbort($pdo, 404, 'No character progress was found.');
+    }
+
+    if ($action === 'save_position') {
+        $mapId = filter_var($input['map_id'] ?? null, FILTER_VALIDATE_INT);
+        $x = isset($input['x']) && is_numeric($input['x']) ? (float) $input['x'] : NAN;
+        $y = isset($input['y']) && is_numeric($input['y']) ? (float) $input['y'] : NAN;
+        if (
+            $mapId === false ||
+            $mapId !== (int) $player['current_map_id'] ||
+            !is_finite($x) ||
+            !is_finite($y)
+        ) {
+            gameAbort($pdo, 409, 'The saved location is invalid or has changed. Reload the game and try again.');
+        }
+
+        $mapStatement = $pdo->prepare('SELECT width, height FROM maps WHERE id = :map_id LIMIT 1');
+        $mapStatement->execute(['map_id' => $mapId]);
+        $map = $mapStatement->fetch();
+        if (!$map) {
+            gameAbort($pdo, 404, 'The current map could not be found.');
+        }
+
+        $maxX = min(800, (int) $map['width']) - 10;
+        $maxY = min(600, (int) $map['height']) - 10;
+        $x = (int) round($x);
+        $y = (int) round($y);
+        if ($x < 10 || $x > $maxX || $y < 10 || $y > $maxY) {
+            gameAbort($pdo, 400, 'The saved position is outside the map boundaries.');
+        }
+
+        $savePosition = $pdo->prepare(
+            'UPDATE player_progress
+             SET pos_x = :pos_x, pos_y = :pos_y
+             WHERE character_id = :character_id AND current_map_id = :map_id'
+        );
+        $savePosition->execute([
+            'pos_x' => $x,
+            'pos_y' => $y,
+            'character_id' => $player['character_id'],
+            'map_id' => $mapId,
+        ]);
+        $pdo->commit();
+        gameRespond(200, [
+            'ok' => true,
+            'saved' => true,
+            'mapId' => $mapId,
+            'x' => $x,
+            'y' => $y,
+        ]);
     }
 
     if ($action === 'travel') {
