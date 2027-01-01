@@ -1,0 +1,26 @@
+# Realm of Legends: The Lost Kingdom
+
+A 2D single-player, top-down RPG web game built around exploring a fantasy world and developing a character.
+
+## Tech stack
+
+- HTML5 Canvas, CSS3, and Vanilla JavaScript
+- PHP with PDO
+- MySQL and phpMyAdmin
+- XAMPP for local development
+
+## Features implemented
+
+- Player registration and login with hashed passwords
+- Character creation with starting stats, progress, and inventory
+- A canvas-based 2D village world with keyboard movement
+- Character HUD showing health, experience, and gold
+
+## Run locally
+
+1. Install XAMPP, place this project in `C:\xampp\htdocs\realm-of-legends`, and start Apache and MySQL.
+2. Create a MySQL database named `realm_of_legends` in phpMyAdmin. Import the schema and seed data. If you include a database export in the repository, place a sanitized dump at `database/realm_of_legends.sql`.
+3. Copy `config/database.example.php` to `config/database.php` and adjust the connection values if your local setup differs. The example uses host `127.0.0.1`, port `3307`, user `root`, and an empty password. **XAMPP commonly uses port `3306`; use the MySQL port configured on your machine.**
+4. Open [http://localhost/realm-of-legends/](http://localhost/realm-of-legends/) in your browser and register an account.
+
+Keep local credentials and private user data out of commits. Review any SQL export and remove real account data before publishing it.

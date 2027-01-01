@@ -1,0 +1,26 @@
+# Local editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local configuration and temporary database checks
+/config/database.php
+/config/test_db.php
+/config/schema_check.php
+.env
+.env.*
+!.env.example
+
+# Logs, temporary files, and editor backups
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+
+# Generated dependencies
+/vendor/
+/node_modules/
