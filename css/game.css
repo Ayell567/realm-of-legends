@@ -150,7 +150,42 @@
     font-variant-numeric: tabular-nums;
 }
 
+.quest-tracker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: -3px 0 14px;
+    padding: 9px 12px;
+    border-left: 2px solid #c69d4d;
+    color: #dfd6c3;
+    background: rgba(201, 154, 67, 0.08);
+    font-size: 11px;
+}
+
+.quest-tracker strong {
+    color: #e0bf74;
+    letter-spacing: 0.04em;
+}
+
+.quest-tracker.is-complete {
+    border-left-color: #87aa6d;
+    background: rgba(106, 142, 82, 0.12);
+}
+
+.game-status {
+    margin: 13px auto 0;
+    color: #e4d4ad;
+    font-size: 12px;
+    text-align: center;
+}
+
+.game-status[hidden] {
+    display: none;
+}
+
 .canvas-frame {
+    position: relative;
     width: min(800px, calc(100vw - 84px));
     border: 2px solid #8d754a;
     background: #52794a;
@@ -162,6 +197,270 @@
     height: auto;
     display: block;
     image-rendering: pixelated;
+}
+
+.interaction-prompt {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 13px;
+    border: 1px solid rgba(224, 190, 111, 0.72);
+    color: #f3ead3;
+    background: rgba(22, 29, 25, 0.92);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.34);
+    font-size: 11px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+}
+
+.interaction-prompt[hidden],
+.dialogue-box[hidden] {
+    display: none;
+}
+
+.interaction-prompt kbd {
+    min-width: 23px;
+    padding: 4px 6px;
+    border: 1px solid #cda955;
+    color: #f2d580;
+    background: #323a30;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    text-align: center;
+}
+
+.dialogue-box {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    padding: 17px 20px 14px;
+    border: 1px solid #b28b49;
+    color: #e9e1ce;
+    background: linear-gradient(135deg, rgba(31, 42, 35, 0.98), rgba(21, 28, 25, 0.98));
+    box-shadow: inset 0 0 0 3px rgba(201, 154, 67, 0.1), 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.dialogue-heading {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 9px;
+}
+
+.dialogue-kicker {
+    color: #d4b66e;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.dialogue-heading h2 {
+    margin: 3px 0 0;
+    color: #f5eddb;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 20px;
+}
+
+.dialogue-close {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    border: 1px solid rgba(201, 154, 67, 0.48);
+    color: #e8d5aa;
+    background: transparent;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.dialogue-close:hover {
+    color: #171e19;
+    background: #d2ad62;
+}
+
+.dialogue-box > p {
+    margin: 8px 0;
+    color: #d1c8b6;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.dialogue-box .quest-introduction {
+    padding: 10px 12px;
+    border-left: 2px solid #c69d4d;
+    color: #f0e4c8;
+    background: rgba(201, 154, 67, 0.09);
+}
+
+.quest-introduction strong {
+    display: block;
+    margin-bottom: 3px;
+    color: #e0bf74;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+}
+
+.dialogue-dismiss {
+    display: block;
+    margin-top: 9px;
+    color: #92998e;
+    font-size: 9px;
+    text-align: right;
+}
+
+.battle-overlay {
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: rgba(10, 15, 13, 0.78);
+    backdrop-filter: blur(3px);
+}
+
+.battle-overlay[hidden] {
+    display: none;
+}
+
+.battle-card {
+    width: min(540px, 100%);
+    padding: 22px;
+    border: 1px solid #b28b49;
+    color: #e9e1ce;
+    background:
+        linear-gradient(145deg, rgba(45, 56, 44, 0.98), rgba(21, 28, 25, 0.99));
+    box-shadow: inset 0 0 0 4px rgba(201, 154, 67, 0.1), 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+
+.battle-heading {
+    text-align: center;
+}
+
+.battle-heading h2 {
+    margin: 6px 0 19px;
+    color: #f4ecd8;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 25px;
+}
+
+.battle-combatants {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 13px;
+}
+
+.combatant-label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 7px;
+}
+
+.combatant-label strong {
+    overflow: hidden;
+    color: #f0e8d5;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.combatant-label span {
+    color: #b8ad91;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+.battle-hp-track {
+    height: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: #111714;
+}
+
+.battle-hp-track > span {
+    height: 100%;
+    display: block;
+    background: linear-gradient(90deg, #6d9c56, #a8c878);
+    transition: width 220ms ease;
+}
+
+.monster-hp-track > span {
+    background: linear-gradient(90deg, #8a382e, #d47455);
+}
+
+.battle-versus {
+    color: #d2ad62;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.battle-log {
+    min-height: 48px;
+    display: grid;
+    place-items: center;
+    margin: 19px 0 15px;
+    padding: 10px 12px;
+    border-top: 1px solid rgba(201, 154, 67, 0.25);
+    border-bottom: 1px solid rgba(201, 154, 67, 0.25);
+    color: #e4d4ad;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+.battle-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+}
+
+.battle-action {
+    min-height: 42px;
+    padding: 9px 8px;
+    border: 1px solid rgba(201, 154, 67, 0.55);
+    color: #eadab5;
+    background: rgba(15, 22, 18, 0.75);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: 150ms ease;
+}
+
+.battle-action:hover:not(:disabled) {
+    color: #171e19;
+    background: #d2ad62;
+}
+
+.battle-attack {
+    color: #f0e8d5;
+    background: #6b382e;
+}
+
+.battle-run {
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.battle-action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .game-controls {
@@ -241,8 +540,62 @@
         font-size: 20px;
     }
 
+    .quest-tracker {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 5px;
+    }
+
     .canvas-frame {
         width: calc(100vw - 50px);
+    }
+
+    .battle-overlay {
+        padding: 8px;
+    }
+
+    .battle-card {
+        padding: 15px 12px;
+    }
+
+    .battle-heading h2 {
+        margin-bottom: 13px;
+        font-size: 20px;
+    }
+
+    .battle-combatants {
+        gap: 8px;
+    }
+
+    .battle-actions {
+        gap: 5px;
+    }
+
+    .battle-action {
+        padding: 8px 4px;
+        font-size: 9px;
+    }
+
+    .dialogue-box {
+        right: 7px;
+        bottom: 7px;
+        left: 7px;
+        padding: 13px 14px 10px;
+    }
+
+    .dialogue-box > p {
+        font-size: 11px;
+    }
+
+    .dialogue-box .quest-introduction {
+        padding: 8px 9px;
+    }
+
+    .interaction-prompt {
+        bottom: 12px;
+        gap: 5px;
+        padding: 7px 9px;
+        font-size: 9px;
     }
 
     .game-controls {

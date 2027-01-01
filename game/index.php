@@ -4,7 +4,7 @@ require_once __DIR__ . '/../config/database.php';
 requireLogin();
 
 $statement = $pdo->prepare(
-    'SELECT c.id, c.name, c.level, c.hp, c.max_hp, c.xp, c.gold,
+    'SELECT c.id, c.name, c.level, c.hp, c.max_hp, c.xp, c.gold, c.attack, c.defence,
             p.current_map_id, p.pos_x, p.pos_y,
             m.name AS map_name, m.width AS map_width, m.height AS map_height
      FROM characters c
@@ -33,11 +33,96 @@ if (!$player) {
 
 $maxHp = max(1, (int) $player['max_hp']);
 $hp = max(0, min($maxHp, (int) $player['hp']));
+$questStatement = $pdo->prepare(
+    'SELECT q.id, q.title, q.target_count, q.xp_reward, q.gold_reward, q.reward_item_id,
+            m.id AS monster_id, m.name AS monster_name, m.hp AS monster_hp,
+            m.attack AS monster_attack, m.defence AS monster_defence,
+            m.xp_reward AS monster_xp_reward, m.gold_reward AS monster_gold_reward
+     FROM quests q
+     INNER JOIN monsters m ON m.id = q.target_monster_id
+     WHERE q.title = :quest_title AND m.name = :monster_name AND m.map_id = :map_id
+     LIMIT 1'
+);
+$questStatement->execute([
+    'quest_title' => 'Pembersihan Hutan',
+    'monster_name' => 'Forest Slime',
+    'map_id' => 2,
+]);
+$quest = $questStatement->fetch();
+
+if (!$quest) {
+    http_response_code(500);
+    exit('The Forest Slime quest data is missing from the database.');
+}
+
+$playerQuestStatement = $pdo->prepare(
+    'SELECT id, progress, status FROM player_quests
+     WHERE character_id = :character_id AND quest_id = :quest_id
+     ORDER BY id DESC
+     LIMIT 1'
+);
+$playerQuestStatement->execute([
+    'character_id' => $player['id'],
+    'quest_id' => $quest['id'],
+]);
+$playerQuest = $playerQuestStatement->fetch();
+
+if (!$playerQuest) {
+    $createPlayerQuest = $pdo->prepare(
+        'INSERT INTO player_quests (character_id, quest_id, progress, status)
+         VALUES (:character_id, :quest_id, 0, :status)'
+    );
+    $createPlayerQuest->execute([
+        'character_id' => $player['id'],
+        'quest_id' => $quest['id'],
+        'status' => 'active',
+    ]);
+    $playerQuest = [
+        'progress' => 0,
+        'status' => 'active',
+    ];
+}
+
+$potionStatement = $pdo->prepare(
+    'SELECT i.id, COALESCE(SUM(inv.quantity), 0) AS quantity
+     FROM items i
+     LEFT JOIN inventory inv
+       ON inv.item_id = i.id AND inv.character_id = :character_id
+     WHERE i.name = :item_name
+     GROUP BY i.id
+     LIMIT 1'
+);
+$potionStatement->execute([
+    'character_id' => $player['id'],
+    'item_name' => 'Health Potion',
+]);
+$potion = $potionStatement->fetch() ?: ['id' => 0, 'quantity' => 0];
+
+if (empty($_SESSION['game_csrf_token'])) {
+    $_SESSION['game_csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$activeBattle = $_SESSION['active_battle'] ?? null;
+if (
+    !is_array($activeBattle) ||
+    (int) ($activeBattle['character_id'] ?? 0) !== (int) $player['id'] ||
+    (int) $player['current_map_id'] !== 2
+) {
+    $activeBattle = null;
+}
+
 $gameData = [
     'player' => [
+        'id' => (int) $player['id'],
         'x' => (float) $player['pos_x'],
         'y' => (float) $player['pos_y'],
         'name' => $player['name'],
+        'hp' => $hp,
+        'maxHp' => $maxHp,
+        'attack' => (int) $player['attack'],
+        'defence' => (int) $player['defence'],
+        'xp' => (int) $player['xp'],
+        'gold' => (int) $player['gold'],
     ],
     'map' => [
         'id' => (int) $player['current_map_id'],
@@ -45,6 +130,29 @@ $gameData = [
         'width' => (int) $player['map_width'],
         'height' => (int) $player['map_height'],
     ],
+    'quest' => [
+        'id' => (int) $quest['id'],
+        'title' => $quest['title'],
+        'progress' => min((int) $playerQuest['progress'], (int) $quest['target_count']),
+        'targetCount' => (int) $quest['target_count'],
+        'status' => $playerQuest['status'],
+    ],
+    'monster' => [
+        'id' => (int) $quest['monster_id'],
+        'name' => $quest['monster_name'],
+        'hp' => (int) $quest['monster_hp'],
+        'attack' => (int) $quest['monster_attack'],
+        'defence' => (int) $quest['monster_defence'],
+    ],
+    'potion' => [
+        'id' => (int) $potion['id'],
+        'quantity' => (int) $potion['quantity'],
+    ],
+    'csrfToken' => $_SESSION['game_csrf_token'],
+    'activeBattle' => $activeBattle ? [
+        'slimeIndex' => (int) $activeBattle['slime_index'],
+        'monsterHp' => (int) $activeBattle['monster_hp'],
+    ] : null,
 ];
 ?>
 <!doctype html>
@@ -52,7 +160,7 @@ $gameData = [
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Emerald Village | Realm of Legends</title>
+    <title><?= htmlspecialchars($player['map_name'], ENT_QUOTES, 'UTF-8') ?> | Realm of Legends</title>
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="../css/game.css">
 </head>
@@ -66,15 +174,15 @@ $gameData = [
             </div>
 
             <div class="hud-vitals">
-                <div class="vital-labels"><span>HP</span><span><?= $hp ?> / <?= $maxHp ?></span></div>
+                <div class="vital-labels"><span>HP</span><span id="hud-hp-text"><?= $hp ?> / <?= $maxHp ?></span></div>
                 <div class="hp-track" role="meter" aria-label="Health" aria-valuemin="0"
-                     aria-valuemax="<?= $maxHp ?>" aria-valuenow="<?= $hp ?>">
-                    <span style="width: <?= (int) round(($hp / $maxHp) * 100) ?>%"></span>
+                     id="hud-hp-meter" aria-valuemax="<?= $maxHp ?>" aria-valuenow="<?= $hp ?>">
+                    <span id="hud-hp-bar" style="width: <?= (int) round(($hp / $maxHp) * 100) ?>%"></span>
                 </div>
             </div>
 
-            <div class="hud-resource"><span>XP</span><strong><?= (int) $player['xp'] ?></strong></div>
-            <div class="hud-resource"><span>Gold</span><strong><?= (int) $player['gold'] ?></strong></div>
+            <div class="hud-resource"><span>XP</span><strong id="hud-xp"><?= (int) $player['xp'] ?></strong></div>
+            <div class="hud-resource"><span>Gold</span><strong id="hud-gold"><?= (int) $player['gold'] ?></strong></div>
             <a class="hud-back" href="../character/dashboard.php">Back to Dashboard</a>
         </header>
 
@@ -86,20 +194,86 @@ $gameData = [
                 </div>
                 <span class="world-coordinate" id="world-coordinate" aria-live="polite"></span>
             </div>
+            <div class="quest-tracker" id="quest-tracker" aria-live="polite">
+                <strong><?= htmlspecialchars($quest['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+                <span id="quest-counter">
+                    <?php if ((int) $playerQuest['progress'] >= (int) $quest['target_count']): ?>
+                        Quest complete! The Forest Slimes have been defeated.
+                    <?php else: ?>
+                        <?= htmlspecialchars($quest['title'], ENT_QUOTES, 'UTF-8') ?>:
+                        <?= (int) $playerQuest['progress'] ?>/<?= (int) $quest['target_count'] ?> Slimes defeated
+                    <?php endif; ?>
+                </span>
+            </div>
 
             <div class="canvas-frame">
                 <canvas id="game-canvas" width="800" height="600"
                         aria-label="<?= htmlspecialchars($player['map_name'], ENT_QUOTES, 'UTF-8') ?> game world">
                     Your browser does not support the HTML canvas.
                 </canvas>
+                <div class="interaction-prompt" id="interaction-prompt" hidden>
+                    <span>Press</span> <kbd>E</kbd> <span>to talk to the Village Elder</span>
+                </div>
+                <section class="dialogue-box" id="elder-dialogue" role="dialog"
+                         aria-labelledby="elder-dialogue-title" hidden>
+                    <div class="dialogue-heading">
+                        <div>
+                            <span class="dialogue-kicker">Emerald Village</span>
+                            <h2 id="elder-dialogue-title">Village Elder</h2>
+                        </div>
+                        <button class="dialogue-close" id="dialogue-close" type="button"
+                                aria-label="Close dialogue">&times;</button>
+                    </div>
+                    <p>Greetings, traveler. The forest grows restless, and our village needs your help.</p>
+                    <p class="quest-introduction">
+                        <strong>First quest</strong>
+                        Pembersihan Hutan: Defeat 3 Forest Slimes in Shadow Forest.
+                    </p>
+                    <span class="dialogue-dismiss">Press E or close this message to continue</span>
+                </section>
+                <section class="battle-overlay" id="battle-overlay" role="dialog"
+                         aria-labelledby="battle-title" aria-modal="true" hidden>
+                    <div class="battle-card">
+                        <div class="battle-heading">
+                            <span class="dialogue-kicker">Turn-based encounter</span>
+                            <h2 id="battle-title">A Forest Slime attacks!</h2>
+                        </div>
+                        <div class="battle-combatants">
+                            <div class="combatant">
+                                <div class="combatant-label">
+                                    <strong id="battle-player-name"></strong>
+                                    <span id="battle-player-hp-text"></span>
+                                </div>
+                                <div class="battle-hp-track"><span id="battle-player-hp-bar"></span></div>
+                            </div>
+                            <div class="battle-versus">VS</div>
+                            <div class="combatant">
+                                <div class="combatant-label">
+                                    <strong id="battle-monster-name">Forest Slime</strong>
+                                    <span id="battle-monster-hp-text"></span>
+                                </div>
+                                <div class="battle-hp-track monster-hp-track"><span id="battle-monster-hp-bar"></span></div>
+                            </div>
+                        </div>
+                        <p class="battle-log" id="battle-log" aria-live="polite">Choose your action.</p>
+                        <div class="battle-actions">
+                            <button type="button" class="battle-action battle-attack" id="battle-attack">Attack</button>
+                            <button type="button" class="battle-action" id="battle-potion">
+                                Use Potion <span id="battle-potion-count"></span>
+                            </button>
+                            <button type="button" class="battle-action battle-run" id="battle-run">Run</button>
+                        </div>
+                    </div>
+                </section>
             </div>
 
+            <p class="game-status" id="game-status" role="status" aria-live="polite" hidden></p>
             <p class="game-controls">
                 <span>Move</span>
                 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
                 <span>or</span>
                 <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
-                <span class="control-hint">Explore the village and its paths.</span>
+                <span class="control-hint">WASD / Arrow keys to move. Walk into forest exits to travel.</span>
             </p>
         </section>
     </main>
