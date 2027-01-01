@@ -18,6 +18,7 @@ A 2D single-player, top-down RPG web game built around exploring a fantasy world
 - Village Merchant shop with server-validated purchases
 - Inventory management, consumable Health Potions, and weapon/shield equipment bonuses
 - Wild Goblin mini-boss with persistent victory logging
+- XP-based level-ups, Power Strike cooldowns, battle feedback, and synthesized sound effects
 - Character HUD showing health, experience, and gold
 
 ## Run locally

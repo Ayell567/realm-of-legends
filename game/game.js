@@ -14,8 +14,11 @@
     const battleOverlay = document.getElementById("battle-overlay");
     const battleLog = document.getElementById("battle-log");
     const attackButton = document.getElementById("battle-attack");
+    const powerStrikeButton = document.getElementById("battle-power");
     const potionButton = document.getElementById("battle-potion");
     const runButton = document.getElementById("battle-run");
+    const soundToggle = document.getElementById("sound-toggle");
+    const levelUpToast = document.getElementById("level-up-toast");
     const shopOverlay = document.getElementById("shop-overlay");
     const shopItemsElement = document.getElementById("shop-items");
     const inventoryOverlay = document.getElementById("inventory-overlay");
@@ -32,6 +35,7 @@
     }
 
     const gameData = JSON.parse(gameDataElement.textContent);
+    const audio = window.realmOfLegendsAudio || null;
     const width = canvas.width;
     const height = canvas.height;
     const tileSize = 40;
@@ -79,12 +83,14 @@
     let questState = { ...gameData.quest };
     let potionCount = Number(gameData.potion.quantity);
     let inventoryItems = [...gameData.inventory];
+    let powerStrikeCooldown = Number(gameData.activeBattle?.powerStrikeCooldown || 0);
     let slimes = [];
     let goblin = null;
     let activeEncounter = null;
     let battleMonster = null;
     let battleActive = false;
     let battleStarting = false;
+    let battleActionPending = false;
     let battleFinished = false;
     let transitioning = false;
     let blockedEncounterKey = null;
@@ -92,6 +98,7 @@
     let shopOpen = false;
     let inventoryOpen = false;
     let previousTime = 0;
+    let levelUpTimeout = null;
 
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
@@ -718,13 +725,74 @@
         const hpBar = document.getElementById("hud-hp-bar");
         const xpLabel = document.getElementById("hud-xp");
         const goldLabel = document.getElementById("hud-gold");
+        const levelLabel = document.getElementById("hud-level");
 
         if (hpText) hpText.textContent = `${hp} / ${maxHp}`;
         if (hpMeter) hpMeter.setAttribute("aria-valuenow", String(hp));
         if (hpBar) hpBar.style.width = `${Math.round((hp / maxHp) * 100)}%`;
         if (xpLabel) xpLabel.textContent = String(currentPlayer.xp);
         if (goldLabel) goldLabel.textContent = String(currentPlayer.gold);
+        if (levelLabel) levelLabel.textContent = `Level ${currentPlayer.level}`;
         updateBattleUI();
+    }
+
+    function showLevelUp(level) {
+        if (!levelUpToast) return;
+        window.clearTimeout(levelUpTimeout);
+        levelUpToast.textContent = `LEVEL UP! Level ${level}`;
+        levelUpToast.hidden = false;
+        levelUpToast.classList.remove("is-visible");
+        void levelUpToast.offsetWidth;
+        levelUpToast.classList.add("is-visible");
+        levelUpTimeout = window.setTimeout(() => {
+            levelUpToast.classList.remove("is-visible");
+            levelUpToast.hidden = true;
+        }, 2600);
+    }
+
+    function showFloatingFeedback(elementId, text) {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        element.textContent = text;
+        element.classList.remove("is-visible");
+        void element.offsetWidth;
+        element.classList.add("is-visible");
+        window.setTimeout(() => element.classList.remove("is-visible"), 950);
+    }
+
+    function shakeCombatant(combatantId) {
+        const combatant = document.getElementById(combatantId);
+        if (!combatant) return;
+        combatant.classList.remove("is-hit");
+        void combatant.offsetWidth;
+        combatant.classList.add("is-hit");
+        window.setTimeout(() => combatant.classList.remove("is-hit"), 300);
+    }
+
+    function showBattleFeedback(result) {
+        const damage = Number(result.damage || 0);
+        const incomingDamage = Number(result.monsterDamage || 0);
+        const healing = Number(result.healing || 0);
+        if (damage > 0) {
+            showFloatingFeedback("monster-damage-float", `-${damage}`);
+            shakeCombatant("monster-combatant");
+        }
+        if (healing > 0) {
+            showFloatingFeedback("player-heal-float", `+${healing} HP`);
+        }
+        if (incomingDamage > 0) {
+            showFloatingFeedback("player-damage-float", `-${incomingDamage}`);
+            shakeCombatant("player-combatant");
+        }
+    }
+
+    function updateSoundToggle() {
+        if (!soundToggle) return;
+        const available = audio && audio.isAvailable();
+        soundToggle.disabled = !available;
+        soundToggle.textContent = available && audio.isMuted() ? "Unmute" : "Mute";
+        soundToggle.setAttribute("aria-pressed", String(Boolean(available && audio.isMuted())));
+        soundToggle.title = available ? "Toggle sound effects" : "Web Audio is not available in this browser";
     }
 
     function updateQuestUI(nextQuest) {
@@ -1013,6 +1081,7 @@
             };
             battleMonster.hp = Number(result.monster.hp);
             battleMonster.maxHp = Number(result.monster.maxHp);
+            powerStrikeCooldown = Number(result.powerStrikeCooldown || 0);
             battleActive = true;
             battleFinished = false;
             updateHud(result.player);
@@ -1035,7 +1104,16 @@
     function setBattleButtonsDisabled(disabled) {
         if (attackButton) attackButton.disabled = disabled;
         if (potionButton) potionButton.disabled = disabled || potionCount <= 0;
+        refreshPowerStrikeButton(disabled);
         if (runButton) runButton.disabled = disabled;
+    }
+
+    function refreshPowerStrikeButton(disabled = false) {
+        if (!powerStrikeButton) return;
+        powerStrikeButton.textContent = powerStrikeCooldown > 0
+            ? `Power Strike (${powerStrikeCooldown})`
+            : "Power Strike";
+        powerStrikeButton.disabled = disabled || powerStrikeCooldown > 0 || battleFinished;
     }
 
     function updateBattleUI() {
@@ -1060,7 +1138,8 @@
         if (monsterHpText) monsterHpText.textContent = `${monsterHp} / ${monsterMaxHp} HP`;
         if (monsterHpBar) monsterHpBar.style.width = `${Math.round((monsterHp / monsterMaxHp) * 100)}%`;
         if (potionLabel) potionLabel.textContent = `(${potionCount})`;
-        if (potionButton) potionButton.disabled = potionCount <= 0 || battleFinished;
+        if (potionButton) potionButton.disabled = potionCount <= 0 || battleFinished || battleActionPending;
+        refreshPowerStrikeButton(battleActionPending);
     }
 
     function beginBattleScreen(encounter, monsterHp) {
@@ -1087,19 +1166,34 @@
             return;
         }
 
+        battleActionPending = true;
         setBattleButtonsDisabled(true);
         try {
             const result = await postGameAction({ action });
+            if (result.powerStrikeCooldown !== undefined) {
+                powerStrikeCooldown = Math.max(0, Number(result.powerStrikeCooldown));
+            }
             updateHud(result.player);
             updateQuestUI(result.quest);
             if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
             if (battleLog) battleLog.textContent = result.message;
+            showBattleFeedback(result);
+            if (audio) {
+                if (action === "power_strike") audio.play("power");
+                else if (action === "attack" && Number(result.damage) > 0) audio.play("hit");
+                else if (action === "use_potion" && Number(result.healing) > 0) audio.play("heal");
+                if (result.result === "victory") audio.play("victory");
+                if (result.leveled_up) audio.play("levelUp");
+            }
+            if (result.leveled_up) showLevelUp(Number(result.player.level));
 
             if (result.result === "continue") {
+                battleActionPending = false;
                 if (result.monster) battleMonster.hp = Number(result.monster.hp);
                 updateBattleUI();
                 setBattleButtonsDisabled(false);
             } else if (result.result === "victory") {
+                battleActionPending = false;
                 if (battleMonster) battleMonster.hp = 0;
                 if (activeEncounter && activeEncounter.type === "slime") {
                     slimes = slimes.filter((slime) => slime.id !== activeEncounter.id);
@@ -1120,10 +1214,12 @@
                 }
                 updateBattleUI();
             } else if (result.result === "run") {
+                battleActionPending = false;
                 moveAwayFromEncounter();
                 closeBattle();
                 showGameStatus(result.message);
             } else if (result.result === "defeat") {
+                battleActionPending = false;
                 if (result.map) {
                     currentMapId = Number(result.map.id);
                     currentMapName = result.map.name;
@@ -1138,6 +1234,7 @@
                 if (runButton) runButton.disabled = false;
             }
         } catch (error) {
+            battleActionPending = false;
             if (battleLog) battleLog.textContent = error.message;
             setBattleButtonsDisabled(false);
         }
@@ -1161,7 +1258,9 @@
     function closeBattle() {
         battleActive = false;
         battleStarting = false;
+        battleActionPending = false;
         battleFinished = false;
+        powerStrikeCooldown = 0;
         activeEncounter = null;
         battleMonster = null;
         if (battleOverlay) battleOverlay.hidden = true;
@@ -1275,8 +1374,24 @@
             else openInventory();
         });
     }
+    if (soundToggle && audio) {
+        soundToggle.addEventListener("click", () => {
+            audio.unlock();
+            audio.setMuted(!audio.isMuted());
+            updateSoundToggle();
+        });
+    }
+    if (audio) {
+        window.addEventListener("realm-audio-unavailable", () => {
+            updateSoundToggle();
+            showGameStatus("Sound effects are unavailable in this browser.");
+        });
+    }
     if (attackButton) {
         attackButton.addEventListener("click", () => performBattleAction("attack"));
+    }
+    if (powerStrikeButton) {
+        powerStrikeButton.addEventListener("click", () => performBattleAction("power_strike"));
     }
     if (potionButton) {
         potionButton.addEventListener("click", () => performBattleAction("use_potion"));
@@ -1288,6 +1403,11 @@
     window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
     window.addEventListener("blur", () => keys.clear());
 
+    if (audio) {
+        window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
+        window.addEventListener("keydown", () => audio.unlock(), { once: true });
+    }
+    updateSoundToggle();
     updateMapHeader();
     updateHud(currentPlayer);
     updateQuestUI(questState);

@@ -187,6 +187,7 @@ $gameData = [
         'x' => (float) $player['pos_x'],
         'y' => (float) $player['pos_y'],
         'name' => $player['name'],
+        'level' => (int) $player['level'],
         'hp' => $hp,
         'maxHp' => $maxHp,
         'baseAttack' => (int) $player['base_attack'],
@@ -267,6 +268,7 @@ $gameData = [
         'monsterId' => (int) ($activeBattle['monster_id'] ?? 1),
         'slimeIndex' => (int) $activeBattle['slime_index'],
         'monsterHp' => (int) $activeBattle['monster_hp'],
+        'powerStrikeCooldown' => (int) ($activeBattle['power_strike_cooldown'] ?? 0),
     ] : null,
 ];
 ?>
@@ -281,11 +283,12 @@ $gameData = [
 </head>
 <body class="game-body">
     <main class="game-layout">
+        <div class="level-up-toast" id="level-up-toast" role="status" aria-live="assertive" hidden></div>
         <header class="game-hud">
             <div class="hud-identity">
                 <span class="hud-kicker">Adventurer</span>
                 <strong><?= htmlspecialchars($player['name'], ENT_QUOTES, 'UTF-8') ?></strong>
-                <span class="hud-level">Level <?= (int) $player['level'] ?></span>
+                <span class="hud-level" id="hud-level">Level <?= (int) $player['level'] ?></span>
             </div>
 
             <div class="hud-vitals">
@@ -299,6 +302,7 @@ $gameData = [
             <div class="hud-resource"><span>Gold</span><strong id="hud-gold"><?= (int) $player['gold'] ?></strong></div>
             <div class="hud-actions">
                 <button class="hud-inventory-button" id="inventory-toggle" type="button">Inventory <kbd>I</kbd></button>
+                <button class="hud-sound-button" id="sound-toggle" type="button" aria-pressed="false">Mute</button>
                 <a class="hud-back" href="../character/dashboard.php">Back to Dashboard</a>
             </div>
         </header>
@@ -356,25 +360,29 @@ $gameData = [
                             <h2 id="battle-title">A Forest Slime attacks!</h2>
                         </div>
                         <div class="battle-combatants">
-                            <div class="combatant">
+                            <div class="combatant" id="player-combatant">
                                 <div class="combatant-label">
                                     <strong id="battle-player-name"></strong>
                                     <span id="battle-player-hp-text"></span>
                                 </div>
                                 <div class="battle-hp-track"><span id="battle-player-hp-bar"></span></div>
+                                <span class="floating-feedback damage-feedback" id="player-damage-float" aria-hidden="true"></span>
+                                <span class="floating-feedback heal-feedback" id="player-heal-float" aria-hidden="true"></span>
                             </div>
                             <div class="battle-versus">VS</div>
-                            <div class="combatant">
+                            <div class="combatant" id="monster-combatant">
                                 <div class="combatant-label">
                                     <strong id="battle-monster-name">Forest Slime</strong>
                                     <span id="battle-monster-hp-text"></span>
                                 </div>
                                 <div class="battle-hp-track monster-hp-track"><span id="battle-monster-hp-bar"></span></div>
+                                <span class="floating-feedback damage-feedback" id="monster-damage-float" aria-hidden="true"></span>
                             </div>
                         </div>
                         <p class="battle-log" id="battle-log" aria-live="polite">Choose your action.</p>
                         <div class="battle-actions">
                             <button type="button" class="battle-action battle-attack" id="battle-attack">Attack</button>
+                            <button type="button" class="battle-action battle-power" id="battle-power">Power Strike</button>
                             <button type="button" class="battle-action" id="battle-potion">
                                 Use Potion <span id="battle-potion-count"></span>
                             </button>
@@ -432,6 +440,7 @@ $gameData = [
         $gameData,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
     ) ?></script>
+    <script src="audio.js" defer></script>
     <script src="game.js" defer></script>
 </body>
 </html>

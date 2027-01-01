@@ -190,6 +190,7 @@ function gamePlayerState(array $player, int $potionCount): array
 {
     return [
         'name' => $player['name'],
+        'level' => (int) $player['level'],
         'hp' => (int) $player['hp'],
         'maxHp' => (int) $player['max_hp'],
         'attack' => (int) $player['attack'],
@@ -230,7 +231,10 @@ if (!is_array($input)) {
 $action = $input['action'] ?? '';
 if (!in_array(
     $action,
-    ['travel', 'start_battle', 'attack', 'use_potion', 'run', 'buy_item', 'equip_item', 'use_inventory_item'],
+    [
+        'travel', 'start_battle', 'attack', 'power_strike', 'use_potion', 'run',
+        'buy_item', 'equip_item', 'use_inventory_item',
+    ],
     true
 )) {
     gameRespond(400, ['ok' => false, 'error' => 'Unknown game action.']);
@@ -620,7 +624,9 @@ try {
             'monster_defence' => (int) $monster['defence'],
             'monster_xp_reward' => (int) $monster['xp_reward'],
             'monster_gold_reward' => (int) $monster['gold_reward'],
+            'power_strike_cooldown' => 0,
         ];
+        $battle['power_strike_cooldown'] = max(0, (int) ($battle['power_strike_cooldown'] ?? 0));
 
         $pdo->commit();
         $_SESSION['active_battle'] = $battle;
@@ -634,6 +640,7 @@ try {
                 'hp' => $monsterHp,
                 'maxHp' => (int) $battle['monster_max_hp'],
             ],
+            'powerStrikeCooldown' => $battle['power_strike_cooldown'],
             'quest' => $isSlime ? gamePlayerQuestState($playerQuest, $quest) : null,
         ]);
     }
@@ -650,6 +657,11 @@ try {
     $isSlimeBattle = $battleMonsterId === (int) $quest['monster_id'];
     if (!$isSlimeBattle && $battleMonsterId !== 2) {
         gameAbort($pdo, 409, 'The active battle is invalid.');
+    }
+    $powerStrikeCooldown = max(0, (int) ($battle['power_strike_cooldown'] ?? 0));
+    $battle['power_strike_cooldown'] = $powerStrikeCooldown;
+    if ($action === 'power_strike' && $powerStrikeCooldown > 0) {
+        gameAbort($pdo, 409, 'Power Strike is still cooling down.');
     }
 
     if ($action === 'run') {
@@ -678,9 +690,18 @@ try {
 
     $potions = gameLoadPotions($pdo, (int) $player['character_id'], true);
     $playerTurnMessage = '';
+    $damage = 0;
+    $monsterDamage = 0;
+    $healingAmount = 0;
 
-    if ($action === 'attack') {
-        $damage = max(1, (int) $player['attack'] - (int) $battle['monster_defence']);
+    if (in_array($action, ['attack', 'power_strike'], true)) {
+        $normalDamage = max(1, (int) $player['attack'] - (int) $battle['monster_defence']);
+        $damage = $action === 'power_strike'
+            ? max(1, (int) round($normalDamage * 1.6))
+            : $normalDamage;
+        if ($action === 'power_strike') {
+            $battle['power_strike_cooldown'] = 2;
+        }
         $battle['monster_hp'] = max(0, (int) $battle['monster_hp'] - $damage);
 
         if ((int) $battle['monster_hp'] === 0) {
@@ -720,14 +741,35 @@ try {
                 }
             }
 
+            $updatedXp = (int) $player['xp'] + $earnedXp;
+            $updatedLevel = (int) $player['level'];
+            $levelsGained = 0;
+            while ($updatedXp >= $updatedLevel * 100) {
+                $updatedLevel++;
+                $levelsGained++;
+            }
+            $leveledUp = $levelsGained > 0;
+            $updatedMaxHp = (int) $player['max_hp'] + ($levelsGained * 15);
+
             $rewardUpdate = $pdo->prepare(
                 'UPDATE characters
-                 SET xp = xp + :xp_reward, gold = gold + :gold_reward
+                 SET xp = :updated_xp,
+                     gold = gold + :gold_reward,
+                     level = :updated_level,
+                     max_hp = :updated_max_hp,
+                     attack = attack + :attack_increase,
+                     defence = defence + :defence_increase,
+                     hp = :updated_hp
                  WHERE id = :character_id'
             );
             $rewardUpdate->execute([
-                'xp_reward' => $earnedXp,
+                'updated_xp' => $updatedXp,
                 'gold_reward' => $earnedGold,
+                'updated_level' => $updatedLevel,
+                'updated_max_hp' => $updatedMaxHp,
+                'attack_increase' => $levelsGained * 3,
+                'defence_increase' => $levelsGained * 2,
+                'updated_hp' => $leveledUp ? $updatedMaxHp : (int) $player['hp'],
                 'character_id' => $player['character_id'],
             ]);
 
@@ -801,6 +843,9 @@ try {
                     $message .= ' You received ' . $rewardItemName . '.';
                 }
             }
+            if ($leveledUp) {
+                $message .= ' Level up! You are now level ' . $updatedLevel . '.';
+            }
 
             gameRespond(200, [
                 'ok' => true,
@@ -808,6 +853,11 @@ try {
                 'message' => $message,
                 'player' => gamePlayerState($updatedPlayer, $updatedPotions['quantity']),
                 'inventory' => $updatedInventory,
+                'damage' => $damage,
+                'monsterDamage' => 0,
+                'healing' => 0,
+                'powerStrikeCooldown' => (int) $battle['power_strike_cooldown'],
+                'leveled_up' => $leveledUp,
                 'quest' => [
                     'progress' => $newProgress,
                     'targetCount' => (int) $quest['target_count'],
@@ -821,7 +871,9 @@ try {
             ]);
         }
 
-        $playerTurnMessage = 'You dealt ' . $damage . ' damage!';
+        $playerTurnMessage = $action === 'power_strike'
+            ? 'Power Strike dealt ' . $damage . ' damage!'
+            : 'You dealt ' . $damage . ' damage!';
     } else {
         if ($potions['quantity'] <= 0) {
             $pdo->commit();
@@ -832,6 +884,10 @@ try {
                 'message' => 'You have no Health Potions left.',
                 'player' => gamePlayerState($player, 0),
                 'inventory' => gameLoadInventory($pdo, (int) $player['character_id']),
+                'damage' => 0,
+                'monsterDamage' => 0,
+                'healing' => 0,
+                'powerStrikeCooldown' => $powerStrikeCooldown,
                 'monster' => [
                     'name' => $battle['monster_name'],
                     'hp' => (int) $battle['monster_hp'],
@@ -850,6 +906,10 @@ try {
                 'message' => 'Your health is already full.',
                 'player' => gamePlayerState($player, $potions['quantity']),
                 'inventory' => gameLoadInventory($pdo, (int) $player['character_id']),
+                'damage' => 0,
+                'monsterDamage' => 0,
+                'healing' => 0,
+                'powerStrikeCooldown' => $powerStrikeCooldown,
                 'monster' => [
                     'name' => $battle['monster_name'],
                     'hp' => (int) $battle['monster_hp'],
@@ -876,6 +936,10 @@ try {
                 'message' => 'You have no Health Potions left.',
                 'player' => gamePlayerState($player, 0),
                 'inventory' => gameLoadInventory($pdo, (int) $player['character_id']),
+                'damage' => 0,
+                'monsterDamage' => 0,
+                'healing' => 0,
+                'powerStrikeCooldown' => $powerStrikeCooldown,
                 'monster' => [
                     'name' => $battle['monster_name'],
                     'hp' => (int) $battle['monster_hp'],
@@ -895,7 +959,15 @@ try {
         ]);
 
         $player['hp'] = (int) $player['hp'] + $healAmount;
+        $healingAmount = $healAmount;
         $playerTurnMessage = 'You used a Health Potion and restored ' . $healAmount . ' HP.';
+    }
+
+    if ($action !== 'power_strike') {
+        $battle['power_strike_cooldown'] = max(
+            0,
+            (int) ($battle['power_strike_cooldown'] ?? $powerStrikeCooldown) - 1
+        );
     }
 
     $monsterDamage = max(1, (int) $battle['monster_attack'] - (int) $player['defence']);
@@ -941,6 +1013,10 @@ try {
                 . ' damage. You were defeated and returned to Emerald Village with 1 HP.',
             'player' => gamePlayerState($updatedPlayer, $updatedPotions['quantity']),
             'inventory' => $updatedInventory,
+            'damage' => $damage,
+            'monsterDamage' => $monsterDamage,
+            'healing' => $healingAmount,
+            'powerStrikeCooldown' => (int) $battle['power_strike_cooldown'],
             'quest' => gamePlayerQuestState($playerQuest, $quest),
             'map' => [
                 'id' => 1,
@@ -971,6 +1047,10 @@ try {
         'message' => $playerTurnMessage . ' ' . $battle['monster_name'] . ' dealt ' . $monsterDamage . ' damage!',
         'player' => gamePlayerState($playerAfterTurn, $potionsAfterTurn['quantity']),
         'inventory' => $inventoryAfterTurn,
+        'damage' => $damage,
+        'monsterDamage' => $monsterDamage,
+        'healing' => $healingAmount,
+        'powerStrikeCooldown' => (int) $battle['power_strike_cooldown'],
         'monster' => [
             'name' => $battle['monster_name'],
             'hp' => (int) $battle['monster_hp'],
