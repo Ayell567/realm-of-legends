@@ -4,7 +4,20 @@ require_once __DIR__ . '/../config/database.php';
 requireLogin();
 
 $statement = $pdo->prepare(
-    'SELECT c.id, c.name, c.level, c.hp, c.max_hp, c.xp, c.gold, c.attack, c.defence,
+    'SELECT c.id, c.name, c.level, c.hp, c.max_hp, c.xp, c.gold,
+            c.attack AS base_attack, c.defence AS base_defence,
+            c.attack + COALESCE((
+                SELECT SUM(equipped_item.attack_bonus)
+                FROM inventory equipped
+                INNER JOIN items equipped_item ON equipped_item.id = equipped.item_id
+                WHERE equipped.character_id = c.id AND equipped.is_equipped = 1
+            ), 0) AS attack,
+            c.defence + COALESCE((
+                SELECT SUM(equipped_item.defence_bonus)
+                FROM inventory equipped
+                INNER JOIN items equipped_item ON equipped_item.id = equipped.item_id
+                WHERE equipped.character_id = c.id AND equipped.is_equipped = 1
+            ), 0) AS defence,
             p.current_map_id, p.pos_x, p.pos_y,
             m.name AS map_name, m.width AS map_width, m.height AS map_height
      FROM characters c
@@ -102,6 +115,63 @@ if (empty($_SESSION['game_csrf_token'])) {
     $_SESSION['game_csrf_token'] = bin2hex(random_bytes(32));
 }
 
+$shopStatement = $pdo->prepare(
+    'SELECT id, name, type, description, hp_restore, attack_bonus, defence_bonus, price
+     FROM items
+     WHERE name IN (:potion_name, :weapon_name, :shield_name)
+     ORDER BY id'
+);
+$shopStatement->execute([
+    'potion_name' => 'Health Potion',
+    'weapon_name' => 'Wooden Sword',
+    'shield_name' => 'Wooden Shield',
+]);
+$shopItems = $shopStatement->fetchAll();
+
+$inventoryStatement = $pdo->prepare(
+    'SELECT i.id, i.name, i.type, i.description, i.hp_restore,
+            i.attack_bonus, i.defence_bonus, i.price,
+            SUM(inv.quantity) AS quantity, MAX(inv.is_equipped) AS is_equipped
+     FROM inventory inv
+     INNER JOIN items i ON i.id = inv.item_id
+     WHERE inv.character_id = :character_id
+     GROUP BY i.id, i.name, i.type, i.description, i.hp_restore,
+              i.attack_bonus, i.defence_bonus, i.price
+     HAVING SUM(inv.quantity) > 0
+     ORDER BY i.id'
+);
+$inventoryStatement->execute(['character_id' => $player['id']]);
+$inventory = $inventoryStatement->fetchAll();
+
+$goblinStatement = $pdo->prepare(
+    'SELECT id, name, hp, attack, defence, xp_reward, gold_reward
+     FROM monsters
+     WHERE map_id = :map_id AND name = :monster_name
+     LIMIT 1'
+);
+$goblinStatement->execute([
+    'map_id' => 2,
+    'monster_name' => 'Wild Goblin',
+]);
+$goblin = $goblinStatement->fetch();
+
+if (!$goblin) {
+    http_response_code(500);
+    exit('The Wild Goblin data is missing from the database.');
+}
+
+$goblinLogStatement = $pdo->prepare(
+    'SELECT 1 FROM battle_logs
+     WHERE character_id = :character_id AND monster_id = :monster_id AND result = :result
+     LIMIT 1'
+);
+$goblinLogStatement->execute([
+    'character_id' => $player['id'],
+    'monster_id' => $goblin['id'],
+    'result' => 'victory',
+]);
+$goblinDefeated = (bool) $goblinLogStatement->fetch();
+
 $activeBattle = $_SESSION['active_battle'] ?? null;
 if (
     !is_array($activeBattle) ||
@@ -119,6 +189,8 @@ $gameData = [
         'name' => $player['name'],
         'hp' => $hp,
         'maxHp' => $maxHp,
+        'baseAttack' => (int) $player['base_attack'],
+        'baseDefence' => (int) $player['base_defence'],
         'attack' => (int) $player['attack'],
         'defence' => (int) $player['defence'],
         'xp' => (int) $player['xp'],
@@ -144,12 +216,55 @@ $gameData = [
         'attack' => (int) $quest['monster_attack'],
         'defence' => (int) $quest['monster_defence'],
     ],
+    'goblin' => [
+        'id' => (int) $goblin['id'],
+        'name' => $goblin['name'],
+        'hp' => (int) $goblin['hp'],
+        'attack' => (int) $goblin['attack'],
+        'defence' => (int) $goblin['defence'],
+        'xpReward' => (int) $goblin['xp_reward'],
+        'goldReward' => (int) $goblin['gold_reward'],
+    ],
+    'goblinDefeated' => $goblinDefeated,
+    'shopItems' => array_map(
+        static function (array $item): array {
+            return [
+                'id' => (int) $item['id'],
+                'name' => $item['name'],
+                'type' => $item['type'],
+                'description' => $item['description'],
+                'hpRestore' => (int) $item['hp_restore'],
+                'attackBonus' => (int) $item['attack_bonus'],
+                'defenceBonus' => (int) $item['defence_bonus'],
+                'price' => (int) $item['price'],
+            ];
+        },
+        $shopItems
+    ),
+    'inventory' => array_map(
+        static function (array $item): array {
+            return [
+                'id' => (int) $item['id'],
+                'name' => $item['name'],
+                'type' => $item['type'],
+                'description' => $item['description'],
+                'hpRestore' => (int) $item['hp_restore'],
+                'attackBonus' => (int) $item['attack_bonus'],
+                'defenceBonus' => (int) $item['defence_bonus'],
+                'price' => (int) $item['price'],
+                'quantity' => (int) $item['quantity'],
+                'isEquipped' => (bool) $item['is_equipped'],
+            ];
+        },
+        $inventory
+    ),
     'potion' => [
         'id' => (int) $potion['id'],
         'quantity' => (int) $potion['quantity'],
     ],
     'csrfToken' => $_SESSION['game_csrf_token'],
     'activeBattle' => $activeBattle ? [
+        'monsterId' => (int) ($activeBattle['monster_id'] ?? 1),
         'slimeIndex' => (int) $activeBattle['slime_index'],
         'monsterHp' => (int) $activeBattle['monster_hp'],
     ] : null,
@@ -180,10 +295,12 @@ $gameData = [
                     <span id="hud-hp-bar" style="width: <?= (int) round(($hp / $maxHp) * 100) ?>%"></span>
                 </div>
             </div>
-
             <div class="hud-resource"><span>XP</span><strong id="hud-xp"><?= (int) $player['xp'] ?></strong></div>
             <div class="hud-resource"><span>Gold</span><strong id="hud-gold"><?= (int) $player['gold'] ?></strong></div>
-            <a class="hud-back" href="../character/dashboard.php">Back to Dashboard</a>
+            <div class="hud-actions">
+                <button class="hud-inventory-button" id="inventory-toggle" type="button">Inventory <kbd>I</kbd></button>
+                <a class="hud-back" href="../character/dashboard.php">Back to Dashboard</a>
+            </div>
         </header>
 
         <section class="world-panel" aria-labelledby="world-title">
@@ -212,7 +329,7 @@ $gameData = [
                     Your browser does not support the HTML canvas.
                 </canvas>
                 <div class="interaction-prompt" id="interaction-prompt" hidden>
-                    <span>Press</span> <kbd>E</kbd> <span>to talk to the Village Elder</span>
+                    <span>Press</span> <kbd>E</kbd> <span>to interact</span>
                 </div>
                 <section class="dialogue-box" id="elder-dialogue" role="dialog"
                          aria-labelledby="elder-dialogue-title" hidden>
@@ -265,6 +382,39 @@ $gameData = [
                         </div>
                     </div>
                 </section>
+                <section class="feature-modal" id="shop-overlay" role="dialog"
+                         aria-labelledby="shop-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Emerald Village</span>
+                                <h2 id="shop-title">Village Merchant</h2>
+                            </div>
+                            <div class="feature-modal-tools">
+                                <span>Your Gold: <strong id="shop-gold"><?= (int) $player['gold'] ?></strong></span>
+                                <button class="dialogue-close" id="shop-close" type="button"
+                                        aria-label="Close shop">&times;</button>
+                            </div>
+                        </div>
+                        <p class="feature-modal-intro">Useful supplies and simple gear for the road ahead.</p>
+                        <div class="shop-items" id="shop-items"></div>
+                    </div>
+                </section>
+                <section class="feature-modal" id="inventory-overlay" role="dialog"
+                         aria-labelledby="inventory-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Adventurer's pack</span>
+                                <h2 id="inventory-title">Inventory</h2>
+                            </div>
+                            <button class="dialogue-close" id="inventory-close" type="button"
+                                    aria-label="Close inventory">&times;</button>
+                        </div>
+                        <p class="inventory-stat-line" id="inventory-stat-line"></p>
+                        <div class="inventory-items" id="inventory-items"></div>
+                    </div>
+                </section>
             </div>
 
             <p class="game-status" id="game-status" role="status" aria-live="polite" hidden></p>
@@ -273,7 +423,7 @@ $gameData = [
                 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
                 <span>or</span>
                 <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
-                <span class="control-hint">WASD / Arrow keys to move. Walk into forest exits to travel.</span>
+                <span class="control-hint">Move with WASD / arrows · E interact · I inventory</span>
             </p>
         </section>
     </main>

@@ -16,6 +16,11 @@
     const attackButton = document.getElementById("battle-attack");
     const potionButton = document.getElementById("battle-potion");
     const runButton = document.getElementById("battle-run");
+    const shopOverlay = document.getElementById("shop-overlay");
+    const shopItemsElement = document.getElementById("shop-items");
+    const inventoryOverlay = document.getElementById("inventory-overlay");
+    const inventoryItemsElement = document.getElementById("inventory-items");
+    const inventoryToggle = document.getElementById("inventory-toggle");
 
     if (!canvas || !gameDataElement) {
         return;
@@ -58,8 +63,10 @@
     const pond = { x: 555, y: 380, width: 148, height: 96 };
     const house = { x: 320, y: 110, width: 164, height: 130 };
     const elder = { x: 448, y: 270 };
+    const merchant = { x: 150, y: 330 };
     const forestExit = { x: 30, y: 300 };
     const villageExit = { x: 770, y: 300 };
+    const goblinSpawn = { x: 335, y: 465 };
     const slimeSpawnPoints = [
         { x: 280, y: 260 },
         { x: 445, y: 390 },
@@ -71,15 +78,19 @@
     let currentPlayer = { ...gameData.player };
     let questState = { ...gameData.quest };
     let potionCount = Number(gameData.potion.quantity);
+    let inventoryItems = [...gameData.inventory];
     let slimes = [];
-    let activeSlime = null;
+    let goblin = null;
+    let activeEncounter = null;
     let battleMonster = null;
     let battleActive = false;
     let battleStarting = false;
     let battleFinished = false;
     let transitioning = false;
-    let blockedEncounterIndex = null;
+    let blockedEncounterKey = null;
     let dialogueOpen = false;
+    let shopOpen = false;
+    let inventoryOpen = false;
     let previousTime = 0;
 
     function clamp(value, min, max) {
@@ -94,6 +105,12 @@
             y: point.y,
             phase: index * 1.7
         }));
+    }
+
+    function initializeGoblin() {
+        goblin = currentMapId === 2 && !gameData.goblinDefeated
+            ? { ...gameData.goblin, ...goblinSpawn, type: "goblin" }
+            : null;
     }
 
     function drawWorld(time) {
@@ -126,12 +143,14 @@
             forestTrees.forEach(([x, y]) => drawTree(x, y, true));
             drawPortal(forestExit.x, forestExit.y, "left", "Emerald Village", time);
             slimes.forEach((slime) => drawSlime(slime, time));
+            if (goblin) drawGoblin(goblin, time);
         } else {
             drawVillagePath();
             drawPond();
             drawHouse();
             villageTrees.forEach(([x, y]) => drawTree(x, y, false));
             drawVillageElder(time);
+            drawMerchant(time);
             drawPortal(villageExit.x, villageExit.y, "right", "Shadow Forest", time);
         }
     }
@@ -351,6 +370,46 @@
         context.restore();
     }
 
+    function drawMerchant(time) {
+        const bob = Math.sin(time / 620) * 1;
+        const x = merchant.x;
+        const y = merchant.y + bob;
+
+        context.save();
+        context.fillStyle = "rgba(24, 36, 28, 0.34)";
+        context.beginPath();
+        context.ellipse(x, merchant.y + 10, 14, 6, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#415c59";
+        context.beginPath();
+        context.moveTo(x - 12, y + 11);
+        context.lineTo(x - 9, y - 4);
+        context.lineTo(x + 9, y - 4);
+        context.lineTo(x + 12, y + 11);
+        context.closePath();
+        context.fill();
+        context.fillStyle = "#b99860";
+        context.fillRect(x - 7, y + 1, 14, 10);
+        context.fillStyle = "#d0ae78";
+        context.beginPath();
+        context.arc(x, y - 10, 7, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#463c2f";
+        context.beginPath();
+        context.ellipse(x, y - 15, 11, 4, 0, Math.PI, Math.PI * 2);
+        context.fill();
+        context.fillRect(x - 8, y - 18, 16, 4);
+        context.fillStyle = "#e5c56e";
+        context.beginPath();
+        context.arc(x + 11, y - 2, 3, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#f1e5c4";
+        context.font = "10px Arial, sans-serif";
+        context.textAlign = "center";
+        context.fillText("Merchant", x, y - 26);
+        context.restore();
+    }
+
     function drawPortal(x, y, direction, destination, time) {
         const pulse = 0.8 + (Math.sin(time / 260) + 1) * 0.12;
         context.save();
@@ -417,6 +476,52 @@
         context.restore();
     }
 
+    function drawGoblin(enemy, time) {
+        const bounce = Math.abs(Math.sin(time / 390)) * 2;
+        const x = enemy.x;
+        const y = enemy.y - bounce;
+
+        context.save();
+        context.fillStyle = "rgba(10, 19, 13, 0.48)";
+        context.beginPath();
+        context.ellipse(x, enemy.y + 13, 22, 8, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#334336";
+        context.beginPath();
+        context.moveTo(x - 15, y + 12);
+        context.lineTo(x - 13, y - 8);
+        context.lineTo(x - 8, y - 17);
+        context.lineTo(x + 9, y - 17);
+        context.lineTo(x + 15, y - 7);
+        context.lineTo(x + 17, y + 12);
+        context.closePath();
+        context.fill();
+        context.fillStyle = "#5a6d42";
+        context.beginPath();
+        context.ellipse(x, y - 13, 14, 12, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#b7473f";
+        context.fillRect(x - 14, y - 9, 28, 5);
+        context.fillStyle = "#f4d9aa";
+        context.beginPath();
+        context.arc(x - 5, y - 13, 2, 0, Math.PI * 2);
+        context.arc(x + 5, y - 13, 2, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "#594536";
+        context.lineWidth = 5;
+        context.beginPath();
+        context.moveTo(x + 15, y - 2);
+        context.lineTo(x + 24, y + 12);
+        context.stroke();
+        context.fillStyle = "#836c4c";
+        context.fillRect(x + 19, y + 9, 12, 5);
+        context.fillStyle = "#f1e5c4";
+        context.font = "10px Arial, sans-serif";
+        context.textAlign = "center";
+        context.fillText("Wild Goblin", x, y - 33);
+        context.restore();
+    }
+
     function roundedRect(x, y, rectWidth, rectHeight, radius) {
         context.beginPath();
         context.roundRect(x, y, rectWidth, rectHeight, radius);
@@ -448,7 +553,13 @@
             return true;
         }
 
-        if (currentMapId === 1 && Math.hypot(x - elder.x, y - elder.y) < playerRadius + 11) {
+        if (
+            currentMapId === 1 &&
+            (
+                Math.hypot(x - elder.x, y - elder.y) < playerRadius + 11 ||
+                Math.hypot(x - merchant.x, y - merchant.y) < playerRadius + 13
+            )
+        ) {
             return true;
         }
 
@@ -465,6 +576,10 @@
 
     function isNearElder() {
         return currentMapId === 1 && Math.hypot(player.x - elder.x, player.y - elder.y) <= 64;
+    }
+
+    function isNearMerchant() {
+        return currentMapId === 1 && Math.hypot(player.x - merchant.x, player.y - merchant.y) <= 64;
     }
 
     function inVillageExitZone() {
@@ -490,12 +605,15 @@
 
     function updateInteractionPrompt() {
         if (!interactionPrompt) return;
-        if (battleActive || battleStarting || transitioning || dialogueOpen) {
+        if (battleActive || battleStarting || transitioning || dialogueOpen || shopOpen || inventoryOpen) {
             interactionPrompt.hidden = true;
             return;
         }
 
-        if (isNearElder()) {
+        if (isNearMerchant()) {
+            interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to browse the Merchant's wares</span>";
+            interactionPrompt.hidden = false;
+        } else if (isNearElder()) {
             interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to talk to the Village Elder</span>";
             interactionPrompt.hidden = false;
         } else if (inVillageExitZone()) {
@@ -554,7 +672,7 @@
     }
 
     function update(deltaTime) {
-        if (dialogueOpen || battleActive || battleStarting || transitioning) {
+        if (dialogueOpen || shopOpen || inventoryOpen || battleActive || battleStarting || transitioning) {
             player.moving = false;
             return;
         }
@@ -636,6 +754,163 @@
         gameStatus.hidden = !message;
     }
 
+    function itemStats(item) {
+        const stats = [];
+        if (Number(item.hpRestore) > 0) stats.push(`Restores ${item.hpRestore} HP`);
+        if (Number(item.attackBonus) > 0) stats.push(`Attack +${item.attackBonus}`);
+        if (Number(item.defenceBonus) > 0) stats.push(`Defence +${item.defenceBonus}`);
+        return stats.join(" · ");
+    }
+
+    function renderShop() {
+        if (!shopItemsElement) return;
+        shopItemsElement.textContent = "";
+        const goldLabel = document.getElementById("shop-gold");
+        if (goldLabel) goldLabel.textContent = String(currentPlayer.gold);
+
+        gameData.shopItems.forEach((item) => {
+            const card = document.createElement("article");
+            card.className = "item-card";
+            const title = document.createElement("h3");
+            title.textContent = item.name;
+            const description = document.createElement("p");
+            description.textContent = item.description || itemStats(item);
+            const stats = document.createElement("span");
+            stats.className = "item-card-stats";
+            stats.textContent = itemStats(item);
+            const footer = document.createElement("div");
+            footer.className = "item-card-footer";
+            const price = document.createElement("strong");
+            price.textContent = `${item.price} Gold`;
+            const buy = document.createElement("button");
+            buy.type = "button";
+            buy.className = "item-action";
+            buy.textContent = "Buy";
+            buy.disabled = Number(currentPlayer.gold) < Number(item.price);
+            buy.addEventListener("click", () => performInventoryAction(
+                { action: "buy_item", item_id: item.id },
+                buy
+            ));
+            footer.append(price, buy);
+            card.append(title, description, stats, footer);
+            shopItemsElement.append(card);
+        });
+    }
+
+    function renderInventory() {
+        if (!inventoryItemsElement) return;
+        inventoryItemsElement.textContent = "";
+        const statsLine = document.getElementById("inventory-stat-line");
+        if (statsLine) {
+            const attackBonus = Number(currentPlayer.attack) - Number(currentPlayer.baseAttack);
+            const defenceBonus = Number(currentPlayer.defence) - Number(currentPlayer.baseDefence);
+            statsLine.textContent = `Attack ${currentPlayer.attack} (${currentPlayer.baseAttack} base${attackBonus > 0 ? ` + ${attackBonus} equipped` : ""}) · Defence ${currentPlayer.defence} (${currentPlayer.baseDefence} base${defenceBonus > 0 ? ` + ${defenceBonus} equipped` : ""})`;
+        }
+
+        if (inventoryItems.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "inventory-empty";
+            empty.textContent = "Your pack is empty. Visit the Village Merchant for supplies.";
+            inventoryItemsElement.append(empty);
+            return;
+        }
+
+        inventoryItems.forEach((item) => {
+            const card = document.createElement("article");
+            card.className = "item-card";
+            const heading = document.createElement("div");
+            heading.className = "inventory-item-heading";
+            const title = document.createElement("h3");
+            title.textContent = item.name;
+            const quantity = document.createElement("span");
+            quantity.className = "item-quantity";
+            quantity.textContent = `× ${item.quantity}`;
+            heading.append(title, quantity);
+            const description = document.createElement("p");
+            description.textContent = item.description || itemStats(item);
+            const detail = document.createElement("span");
+            detail.className = "item-card-stats";
+            detail.textContent = itemStats(item) || "A useful travel item";
+            const footer = document.createElement("div");
+            footer.className = "item-card-footer";
+            const status = document.createElement("span");
+            status.className = item.isEquipped ? "equipment-status is-equipped" : "equipment-status";
+            status.textContent = item.isEquipped ? "Equipped" : "";
+            footer.append(status);
+
+            if (item.type === "potion" && item.name === "Health Potion") {
+                const use = document.createElement("button");
+                use.type = "button";
+                use.className = "item-action";
+                use.textContent = "Use";
+                use.disabled = Number(currentPlayer.hp) >= Number(currentPlayer.maxHp);
+                use.addEventListener("click", () => performInventoryAction(
+                    { action: "use_inventory_item", item_id: item.id },
+                    use
+                ));
+                footer.append(use);
+            } else if (item.type === "weapon" || item.type === "shield") {
+                const equip = document.createElement("button");
+                equip.type = "button";
+                equip.className = "item-action";
+                equip.textContent = item.isEquipped ? "Unequip" : "Equip";
+                equip.addEventListener("click", () => performInventoryAction(
+                    { action: "equip_item", item_id: item.id, equip: !item.isEquipped },
+                    equip
+                ));
+                footer.append(equip);
+            }
+
+            card.append(heading, description, detail, footer);
+            inventoryItemsElement.append(card);
+        });
+    }
+
+    function openShop() {
+        if (battleActive || battleStarting || transitioning) return;
+        setDialogueOpen(false);
+        closeInventory();
+        shopOpen = true;
+        if (shopOverlay) shopOverlay.hidden = false;
+        keys.clear();
+        renderShop();
+    }
+
+    function closeShop() {
+        shopOpen = false;
+        if (shopOverlay) shopOverlay.hidden = true;
+    }
+
+    function openInventory() {
+        if (battleActive || battleStarting || transitioning) return;
+        setDialogueOpen(false);
+        closeShop();
+        inventoryOpen = true;
+        if (inventoryOverlay) inventoryOverlay.hidden = false;
+        keys.clear();
+        renderInventory();
+    }
+
+    function closeInventory() {
+        inventoryOpen = false;
+        if (inventoryOverlay) inventoryOverlay.hidden = true;
+    }
+
+    async function performInventoryAction(payload, button) {
+        if (button) button.disabled = true;
+        try {
+            const result = await postGameAction(payload);
+            inventoryItems = result.inventory || inventoryItems;
+            updateHud(result.player);
+            renderShop();
+            renderInventory();
+            showGameStatus(result.message);
+        } catch (error) {
+            showGameStatus(error.message);
+            if (button) button.disabled = false;
+        }
+    }
+
     async function postGameAction(payload) {
         let response;
         try {
@@ -664,7 +939,7 @@
     }
 
     async function transitionToMap(targetMapId) {
-        if (transitioning || battleActive || battleStarting) return;
+        if (transitioning || battleActive || battleStarting || dialogueOpen || shopOpen || inventoryOpen) return;
         transitioning = true;
         keys.clear();
         showGameStatus("Traveling between maps...");
@@ -681,10 +956,17 @@
             player.x = Number(result.map.x);
             player.y = Number(result.map.y);
             player.moving = false;
-            blockedEncounterIndex = null;
+            blockedEncounterKey = null;
             setDialogueOpen(false);
-            if (currentMapId === 2) initializeSlimes();
-            else slimes = [];
+            closeShop();
+            closeInventory();
+            if (currentMapId === 2) {
+                initializeSlimes();
+                initializeGoblin();
+            } else {
+                slimes = [];
+                goblin = null;
+            }
             updateMapHeader();
             showGameStatus(`You arrived at ${currentMapName}.`);
         } catch (error) {
@@ -695,6 +977,7 @@
     }
 
     function checkMapExit() {
+        if (dialogueOpen || shopOpen || inventoryOpen || battleActive || battleStarting) return;
         if (inVillageExitZone()) {
             transitionToMap(2);
         } else if (inForestExitZone()) {
@@ -702,20 +985,30 @@
         }
     }
 
-    async function startBattle(slime) {
-        if (battleStarting || battleActive || transitioning) return;
+    function encounterKey(encounter) {
+        return encounter.type === "goblin" ? "goblin" : `slime:${encounter.id}`;
+    }
+
+    async function startBattle(encounter) {
+        if (
+            battleStarting || battleActive || transitioning ||
+            dialogueOpen || shopOpen || inventoryOpen
+        ) return;
         battleStarting = true;
         keys.clear();
         showGameStatus("");
 
         try {
-            const result = await postGameAction({
+            const payload = {
                 action: "start_battle",
-                slime_index: slime.id
-            });
-            activeSlime = slime;
+                monster_id: encounter.monsterId
+            };
+            if (encounter.type === "slime") payload.slime_index = encounter.id;
+            const result = await postGameAction(payload);
+            activeEncounter = encounter;
+            const monsterData = encounter.type === "goblin" ? gameData.goblin : gameData.monster;
             battleMonster = {
-                ...gameData.monster,
+                ...monsterData,
                 ...result.monster
             };
             battleMonster.hp = Number(result.monster.hp);
@@ -725,12 +1018,14 @@
             updateHud(result.player);
             updateQuestUI(result.quest);
             if (battleOverlay) battleOverlay.hidden = false;
-            if (battleLog) battleLog.textContent = "A Forest Slime blocks your path. Choose an action.";
+            const battleTitle = document.getElementById("battle-title");
+            if (battleTitle) battleTitle.textContent = `A ${battleMonster.name} attacks!`;
+            if (battleLog) battleLog.textContent = `A ${battleMonster.name} blocks your path. Choose an action.`;
             if (runButton) runButton.textContent = "Run";
             updateBattleUI();
             setBattleButtonsDisabled(false);
         } catch (error) {
-            blockedEncounterIndex = slime.id;
+            blockedEncounterKey = encounterKey(encounter);
             showGameStatus(error.message);
         } finally {
             battleStarting = false;
@@ -768,18 +1063,21 @@
         if (potionButton) potionButton.disabled = potionCount <= 0 || battleFinished;
     }
 
-    function beginBattleScreen(slime, monsterHp) {
-        if (!slime) return;
-        activeSlime = slime;
+    function beginBattleScreen(encounter, monsterHp) {
+        if (!encounter) return;
+        activeEncounter = encounter;
+        const monsterData = encounter.type === "goblin" ? gameData.goblin : gameData.monster;
         battleMonster = {
-            ...gameData.monster,
+            ...monsterData,
             hp: Number(monsterHp),
-            maxHp: Number(gameData.monster.hp)
+            maxHp: Number(monsterData.hp)
         };
         battleActive = true;
         battleFinished = false;
         if (battleOverlay) battleOverlay.hidden = false;
-        if (battleLog) battleLog.textContent = "Your battle resumes. Choose an action.";
+        const battleTitle = document.getElementById("battle-title");
+        if (battleTitle) battleTitle.textContent = `A ${battleMonster.name} attacks!`;
+        if (battleLog) battleLog.textContent = `Your battle with the ${battleMonster.name} resumes. Choose an action.`;
         updateBattleUI();
     }
 
@@ -794,6 +1092,7 @@
             const result = await postGameAction({ action });
             updateHud(result.player);
             updateQuestUI(result.quest);
+            if (Array.isArray(result.inventory)) inventoryItems = result.inventory;
             if (battleLog) battleLog.textContent = result.message;
 
             if (result.result === "continue") {
@@ -802,25 +1101,26 @@
                 setBattleButtonsDisabled(false);
             } else if (result.result === "victory") {
                 if (battleMonster) battleMonster.hp = 0;
-                if (activeSlime) {
-                    slimes = slimes.filter((slime) => slime.id !== activeSlime.id);
-                }
-                slimes.forEach((slime, index) => {
-                    slime.id = Number(questState.progress) + index;
-                });
-                if (questState.status === "completed") {
-                    slimes = [];
+                if (activeEncounter && activeEncounter.type === "slime") {
+                    slimes = slimes.filter((slime) => slime.id !== activeEncounter.id);
+                    slimes.forEach((slime, index) => {
+                        slime.id = Number(questState.progress) + index;
+                    });
+                    if (questState.status === "completed") slimes = [];
+                } else if (activeEncounter && activeEncounter.type === "goblin") {
+                    gameData.goblinDefeated = true;
+                    goblin = null;
                 }
                 battleFinished = true;
                 if (runButton) runButton.textContent = "Continue";
                 setBattleButtonsDisabled(true);
                 if (runButton) runButton.disabled = false;
-                if (questState.status === "completed") {
+                if (activeEncounter && activeEncounter.type === "slime" && questState.status === "completed") {
                     showGameStatus("Pembersihan Hutan is complete! The Forest Slimes are defeated.");
                 }
                 updateBattleUI();
             } else if (result.result === "run") {
-                moveAwayFromSlime();
+                moveAwayFromEncounter();
                 closeBattle();
                 showGameStatus(result.message);
             } else if (result.result === "defeat") {
@@ -843,47 +1143,62 @@
         }
     }
 
-    function moveAwayFromSlime() {
-        if (!activeSlime) return;
-        let dx = player.x - activeSlime.x;
-        let dy = player.y - activeSlime.y;
+    function moveAwayFromEncounter() {
+        if (!activeEncounter) return;
+        let dx = player.x - activeEncounter.x;
+        let dy = player.y - activeEncounter.y;
         let distance = Math.hypot(dx, dy);
         if (distance === 0) {
             dx = 1;
             dy = 0;
             distance = 1;
         }
-        player.x = clamp(activeSlime.x + (dx / distance) * 40, playerRadius, width - playerRadius);
-        player.y = clamp(activeSlime.y + (dy / distance) * 40, playerRadius, height - playerRadius);
-        blockedEncounterIndex = activeSlime.id;
+        player.x = clamp(activeEncounter.x + (dx / distance) * 40, playerRadius, width - playerRadius);
+        player.y = clamp(activeEncounter.y + (dy / distance) * 40, playerRadius, height - playerRadius);
+        blockedEncounterKey = encounterKey(activeEncounter);
     }
 
     function closeBattle() {
         battleActive = false;
         battleStarting = false;
         battleFinished = false;
-        activeSlime = null;
+        activeEncounter = null;
         battleMonster = null;
         if (battleOverlay) battleOverlay.hidden = true;
         if (runButton) runButton.textContent = "Run";
         setBattleButtonsDisabled(false);
     }
 
-    function checkSlimeEncounter() {
-        if (currentMapId !== 2 || battleActive || battleStarting || transitioning) return;
+    function checkMonsterEncounter() {
+        if (
+            currentMapId !== 2 || battleActive || battleStarting || transitioning ||
+            dialogueOpen || shopOpen || inventoryOpen
+        ) return;
 
-        if (blockedEncounterIndex !== null) {
-            const blockedSlime = slimes.find((slime) => slime.id === blockedEncounterIndex);
-            if (!blockedSlime || Math.hypot(player.x - blockedSlime.x, player.y - blockedSlime.y) > 48) {
-                blockedEncounterIndex = null;
+        if (blockedEncounterKey !== null) {
+            const blocked = blockedEncounterKey === "goblin"
+                ? goblin
+                : slimes.find((slime) => `slime:${slime.id}` === blockedEncounterKey);
+            if (!blocked || Math.hypot(player.x - blocked.x, player.y - blocked.y) > 48) {
+                blockedEncounterKey = null;
             }
         }
 
         const touchingSlime = slimes.find((slime) =>
             Math.hypot(player.x - slime.x, player.y - slime.y) <= playerRadius + 16
         );
-        if (touchingSlime && touchingSlime.id !== blockedEncounterIndex) {
-            startBattle(touchingSlime);
+        if (touchingSlime && `slime:${touchingSlime.id}` !== blockedEncounterKey) {
+            startBattle({
+                ...touchingSlime,
+                type: "slime",
+                monsterId: Number(gameData.monster.id)
+            });
+            return;
+        }
+
+        if (goblin && Math.hypot(player.x - goblin.x, player.y - goblin.y) <= playerRadius + 19 &&
+            blockedEncounterKey !== "goblin") {
+            startBattle({ ...goblin, type: "goblin", monsterId: Number(gameData.goblin.id) });
         }
     }
 
@@ -900,7 +1215,7 @@
         }
         updateInteractionPrompt();
         checkMapExit();
-        checkSlimeEncounter();
+        checkMonsterEncounter();
 
         window.requestAnimationFrame(frame);
     }
@@ -910,17 +1225,38 @@
         if (key === "e") {
             event.preventDefault();
             if (battleActive || battleStarting || transitioning) return;
-            if (dialogueOpen) {
+            if (shopOpen) {
+                closeShop();
+            } else if (dialogueOpen) {
                 setDialogueOpen(false);
+            } else if (inventoryOpen) {
+                closeInventory();
+            } else if (isNearMerchant()) {
+                openShop();
             } else if (isNearElder()) {
                 setDialogueOpen(true);
             }
             return;
         }
 
+        if (key === "i") {
+            event.preventDefault();
+            if (battleActive || battleStarting || transitioning || dialogueOpen) return;
+            if (inventoryOpen) closeInventory();
+            else openInventory();
+            return;
+        }
+
+        if (key === "escape") {
+            if (shopOpen) closeShop();
+            else if (inventoryOpen) closeInventory();
+            else if (dialogueOpen) setDialogueOpen(false);
+            return;
+        }
+
         if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
             event.preventDefault();
-            if (!dialogueOpen && !battleActive && !battleStarting && !transitioning) {
+            if (!dialogueOpen && !shopOpen && !inventoryOpen && !battleActive && !battleStarting && !transitioning) {
                 keys.add(key);
             }
         }
@@ -928,6 +1264,16 @@
 
     if (dialogueClose) {
         dialogueClose.addEventListener("click", () => setDialogueOpen(false));
+    }
+    const shopClose = document.getElementById("shop-close");
+    if (shopClose) shopClose.addEventListener("click", closeShop);
+    const inventoryClose = document.getElementById("inventory-close");
+    if (inventoryClose) inventoryClose.addEventListener("click", closeInventory);
+    if (inventoryToggle) {
+        inventoryToggle.addEventListener("click", () => {
+            if (inventoryOpen) closeInventory();
+            else openInventory();
+        });
     }
     if (attackButton) {
         attackButton.addEventListener("click", () => performBattleAction("attack"));
@@ -947,9 +1293,13 @@
     updateQuestUI(questState);
     if (currentMapId === 2) {
         initializeSlimes();
+        initializeGoblin();
         if (gameData.activeBattle) {
-            const resumedSlime = slimes.find((slime) => slime.id === Number(gameData.activeBattle.slimeIndex));
-            beginBattleScreen(resumedSlime, gameData.activeBattle.monsterHp);
+            const monsterId = Number(gameData.activeBattle.monsterId);
+            const resumedEncounter = monsterId === Number(gameData.goblin.id)
+                ? goblin
+                : slimes.find((slime) => slime.id === Number(gameData.activeBattle.slimeIndex));
+            beginBattleScreen(resumedEncounter, gameData.activeBattle.monsterHp);
         }
     }
 

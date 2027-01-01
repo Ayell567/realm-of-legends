@@ -13,7 +13,11 @@ A 2D single-player, top-down RPG web game built around exploring a fantasy world
 
 - Player registration and login with hashed passwords
 - Character creation with starting stats, progress, and inventory
-- A canvas-based 2D village world with keyboard movement
+- Canvas-based Emerald Village and Shadow Forest with keyboard movement, collisions, NPCs, and map travel
+- Turn-based Forest Slime combat, quest progress, and rewards
+- Village Merchant shop with server-validated purchases
+- Inventory management, consumable Health Potions, and weapon/shield equipment bonuses
+- Wild Goblin mini-boss with persistent victory logging
 - Character HUD showing health, experience, and gold
 
 ## Run locally
