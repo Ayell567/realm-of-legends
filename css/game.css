@@ -357,6 +357,63 @@
     box-shadow: 0 0 0 5px rgba(8, 14, 11, 0.55);
 }
 
+.canvas-audio-badge {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid rgba(201, 154, 67, 0.4);
+    background: rgba(15, 22, 18, 0.76);
+    color: #efe7d4;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    backdrop-filter: blur(2px);
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.canvas-audio-badge:hover:not(:disabled) {
+    border-color: #d2ad62;
+    background: rgba(24, 35, 29, 0.92);
+}
+
+.canvas-audio-badge.is-muted {
+    border-color: rgba(235, 134, 120, 0.78);
+    background: rgba(140, 44, 34, 0.88);
+    color: #fff4ef;
+}
+
+.canvas-audio-badge.is-muted:hover:not(:disabled) {
+    background: rgba(164, 54, 42, 0.95);
+}
+
+.canvas-audio-badge:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.canvas-audio-badge kbd {
+    padding: 1px 5px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(0, 0, 0, 0.28);
+    color: inherit;
+    font-family: inherit;
+    font-size: 9px;
+    font-weight: 800;
+}
+
+.canvas-audio-icon {
+    font-size: 12px;
+    line-height: 1;
+}
+
 #game-canvas {
     width: 100%;
     height: auto;

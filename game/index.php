@@ -236,6 +236,13 @@ $gameData = [
                 <div class="map-transition" id="map-transition" aria-hidden="true"></div>
                 <div class="trap-flash" id="trap-flash" aria-hidden="true"></div>
 
+                <button class="canvas-audio-badge" id="canvas-audio-badge" type="button"
+                        aria-pressed="false" title="Toggle sound (M)">
+                    <span class="canvas-audio-icon" id="canvas-audio-icon" aria-hidden="true">🔊</span>
+                    <span class="canvas-audio-label" id="canvas-audio-label">SOUND</span>
+                    <kbd>M</kbd>
+                </button>
+
                 <!-- Boss Entrance Cutscene Banner -->
                 <div class="boss-banner" id="boss-banner" role="alert" aria-live="assertive" hidden>
                     <span class="boss-banner-kicker">Region Sovereign Approaches</span>
