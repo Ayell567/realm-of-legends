@@ -33,6 +33,15 @@
     const bossBannerSub = document.getElementById("boss-banner-sub");
 
     const battleOverlay = document.getElementById("battle-overlay");
+    const bossPortraitWrap = document.getElementById("boss-portrait-wrap");
+    const battleBossPortrait = document.getElementById("battle-boss-portrait");
+    const bossPhaseBadge = document.getElementById("boss-phase-badge");
+    const stage2GateOverlay = document.getElementById("stage2-gate-overlay");
+    const stage2SealList = document.getElementById("stage2-seal-list");
+    const stage2GateSummary = document.getElementById("stage2-gate-summary");
+    const victoryReturnVillageBtn = document.getElementById("victory-return-village");
+    const victoryKickerEl = document.getElementById("victory-kicker");
+    const victorySubtitleEl = document.getElementById("victory-subtitle");
     const battleKicker = document.getElementById("battle-kicker");
     const battleLog = document.getElementById("battle-log");
     const battleIntentBadge = document.getElementById("battle-intent-badge");
@@ -41,6 +50,7 @@
     const battleMonsterStatuses = document.getElementById("battle-monster-statuses");
     const battlePlayerBarrier = document.getElementById("battle-player-barrier");
     const battlePlayerFury = document.getElementById("battle-player-fury");
+    const battlePlayerVuln = document.getElementById("battle-player-vuln");
     const battleRiftNext = document.getElementById("battle-rift-next");
     const skillBtn1 = document.getElementById("battle-skill-1");
     const skillBtn2 = document.getElementById("battle-skill-2");
@@ -150,6 +160,9 @@
     let powerStrikeCooldown = Number(gameData.activeBattle?.powerStrikeCooldown || 0);
     let playerBarrier = Number(gameData.activeBattle?.playerBarrier || 0);
     let playerFuryTurns = Number(gameData.activeBattle?.playerFuryTurns || 0);
+    let playerVulnerableTurns = Number(gameData.activeBattle?.playerVulnerableTurns || 0);
+    let playerVx = 0;
+    let playerVy = 0;
     let activeEncounter = null;
     let battleMonster = null;
     let battleActive = false;
@@ -173,6 +186,10 @@
     let questsOpen = false;
     let puzzleOpen = false;
     let shrineOpen = false;
+    let stage2GateOpen = false;
+    let bossHurtFlashUntil = 0;
+    let stage2Status = gameData.stage2Status || { requiredCount: 10, brokenCount: 0, unlocked: false, seals: [] };
+    let shopLuxuryMode = false;
     let victoryOpen = false;
     let chestOpening = false;
 
@@ -204,13 +221,17 @@
         if (Array.isArray(result.bestiary)) {
             bestiaryList = result.bestiary;
         }
+        if (result.stage2Status) {
+            stage2Status = result.stage2Status;
+            gameData.stage2Status = result.stage2Status;
+        }
     }
 
     function isAnyModalOpen() {
         return (
             dialogueOpen || shopOpen || forgeOpen || heroOpen || inventoryOpen ||
             worldmapOpen || bestiaryOpen || riftOpen || questsOpen || puzzleOpen ||
-            shrineOpen || victoryOpen
+            shrineOpen || stage2GateOpen || victoryOpen
         );
     }
 
@@ -233,9 +254,10 @@
         questsOpen = false;
         puzzleOpen = false;
         shrineOpen = false;
+        stage2GateOpen = false;
         [
             dialogueBox, shopOverlay, forgeOverlay, heroOverlay, inventoryOverlay,
-            worldmapOverlay, bestiaryOverlay, riftOverlay, questsOverlay, puzzleOverlay, shrineOverlay
+            worldmapOverlay, bestiaryOverlay, riftOverlay, questsOverlay, puzzleOverlay, shrineOverlay, stage2GateOverlay
         ].forEach((el) => { if (el) el.hidden = true; });
         keys.clear();
     }
@@ -250,7 +272,13 @@
             audio.setMusicMode("boss");
             return;
         }
-        if (currentMap.difficulty === "Safe" || currentMapId === 1) {
+        if (currentMap.biome === "nowhere") {
+            audio.setMusicMode("nowhere");
+        } else if (currentMap.biome === "porcelain") {
+            audio.setMusicMode("porcelain");
+        } else if (["eclipse", "labyrinth", "reef", "skyforge"].includes(currentMap.biome)) {
+            audio.setMusicMode("eclipse");
+        } else if (currentMap.difficulty === "Safe" || currentMapId === 1) {
             audio.setMusicMode("village");
         } else if (["ruins", "swamp", "volcanic", "astral", "clockwork"].includes(currentMap.biome)) {
             audio.setMusicMode("dungeon");
@@ -418,9 +446,36 @@
         }
     }
 
+    function steerEntitySmart(entity, targetX, targetY, speed, deltaTime, radius = 12) {
+        const dx = targetX - entity.x;
+        const dy = targetY - entity.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1) return false;
+        const baseAngle = Math.atan2(dy, dx);
+        const testOffsets = [0, 0.66, -0.66, 1.25, -1.25];
+        for (const offset of testOffsets) {
+            const ang = baseAngle + offset;
+            const vx = Math.cos(ang) * speed;
+            const vy = Math.sin(ang) * speed;
+            const nx = clamp(entity.x + vx * deltaTime, 26, width - 26);
+            const ny = clamp(entity.y + vy * deltaTime, 26, height - 26);
+            if (!world.collides(currentMapId, nx, ny, radius, false)) {
+                entity.x = nx;
+                entity.y = ny;
+                return true;
+            }
+        }
+        moveEntityWithSlide(entity, (dx / dist) * speed, (dy / dist) * speed, deltaTime, radius);
+        return true;
+    }
+
     function updateEnemies(deltaTime, time) {
+        const layout = world.getMapLayout(currentMapId);
+        const mapLevel = Math.max(1, Number(currentMap.level || 1));
+        const speedScale = 1 + Math.min(0.28, mapLevel * 0.005);
+        let alertedPackIndex = 0;
+
         mapEnemies.forEach((enemy) => {
-            if (enemy.isBoss) return;
             if (enemy.uid === blockedEncounterKey) {
                 enemy.alerted = false;
                 return;
@@ -428,58 +483,103 @@
             const dx = player.x - enemy.x;
             const dy = player.y - enemy.y;
             const dist = Math.hypot(dx, dy) || 1;
+
+            // Living Boss Arena Tracking (tethered within 38px of home pedestal)
+            if (enemy.isBoss) {
+                if (dist <= 210) {
+                    enemy.alerted = true;
+                    const desiredX = clamp(enemy.homeX + (dx / dist) * 36, enemy.homeX - 38, enemy.homeX + 38);
+                    const desiredY = clamp(enemy.homeY + (dy / dist) * 32, enemy.homeY - 34, enemy.homeY + 34);
+                    steerEntitySmart(enemy, desiredX, desiredY, 44 * speedScale, deltaTime, 18);
+                } else {
+                    enemy.alerted = false;
+                    if (Math.hypot(enemy.homeX - enemy.x, enemy.homeY - enemy.y) > 4) {
+                        steerEntitySmart(enemy, enemy.homeX, enemy.homeY, 34, deltaTime, 18);
+                    }
+                }
+                return;
+            }
+
             const ai = enemy.aiType || "patrol";
 
+            // Pack pincer flank offset for secondary alerted chasers
+            const flankAngle = alertedPackIndex === 0 ? 0 : (alertedPackIndex % 2 === 1 ? Math.PI / 2 : -Math.PI / 2);
+            const flankDist = alertedPackIndex === 0 ? 0 : 52;
+            const pAngle = Math.atan2(dy, dx);
+            const flankX = player.x - Math.cos(pAngle + flankAngle) * flankDist;
+            const flankY = player.y - Math.sin(pAngle + flankAngle) * flankDist;
+
             if (ai === "stalker") {
-                if (dist <= 255) {
+                const aggroRange = 255 + Math.min(55, mapLevel * 1.2);
+                if (dist <= aggroRange) {
                     enemy.alerted = true;
+                    alertedPackIndex += 1;
                     enemy.lungeTimer = (enemy.lungeTimer || 0) + deltaTime;
                     const cycle = enemy.lungeTimer % 1.45;
-                    const speed = cycle < 0.28 ? 18 : (cycle < 0.95 ? 118 : 56);
-                    if (dist > 20) moveEntityWithSlide(enemy, (dx / dist) * speed, (dy / dist) * speed, deltaTime);
+                    const speed = (cycle < 0.28 ? 22 : (cycle < 0.95 ? 120 : 58)) * speedScale;
+                    // Predictive lead interception toward where player is running!
+                    const leadX = clamp(flankX + playerVx * 0.36, 30, width - 30);
+                    const leadY = clamp(flankY + playerVy * 0.36, 30, height - 30);
+                    if (dist > 20) steerEntitySmart(enemy, leadX, leadY, speed, deltaTime);
                 } else {
                     enemy.alerted = false;
                     enemy.lungeTimer = 0;
                 }
             } else if (ai === "ranged") {
-                if (dist <= 240) {
+                if (dist <= 260) {
                     enemy.alerted = true;
-                    const pulseApproach = Math.sin(time / 550 + enemy.phase) > -0.25 ? 1 : -0.35;
+                    alertedPackIndex += 1;
+                    // Maintain tactical orbit (115-195px), surge in if an ally flanks
+                    const desiredDist = alertedPackIndex > 1 ? 105 : 155;
+                    const radial = dist > desiredDist + 25 ? 1 : (dist < desiredDist - 25 ? -0.75 : 0);
                     const perpX = (-dy / dist) * enemy.strafeDir;
                     const perpY = (dx / dist) * enemy.strafeDir;
-                    const speed = 66;
-                    const vx = ((dx / dist) * 0.72 * pulseApproach + perpX * 0.68) * speed;
-                    const vy = ((dy / dist) * 0.72 * pulseApproach + perpY * 0.68) * speed;
-                    if (dist > 20) moveEntityWithSlide(enemy, vx, vy, deltaTime);
+                    const tx = enemy.x + ((dx / dist) * radial + perpX * 0.85) * 90;
+                    const ty = enemy.y + ((dy / dist) * radial + perpY * 0.85) * 90;
+                    if (dist > 22) steerEntitySmart(enemy, tx, ty, 70 * speedScale, deltaTime);
                 } else {
                     enemy.alerted = false;
                 }
             } else if (ai === "guardian") {
-                const distFromHome = Math.hypot(player.x - enemy.homeX, player.y - enemy.homeY);
-                if (distFromHome <= 215 || dist <= 155) {
+                // Guard nearest objective on the map (boss, unopened chest, unsolved puzzle)
+                let objX = enemy.homeX;
+                let objY = enemy.homeY;
+                const liveBoss = mapEnemies.find((m) => m.isBoss);
+                const openChest = layout.treasures.find((t) => !openedTreasures.has(t.key));
+                const openPuzzle = layout.puzzles.find((p) => !solvedPuzzles.has(p.key));
+                if (liveBoss) { objX = liveBoss.x; objY = liveBoss.y; }
+                else if (openChest) { objX = openChest.x; objY = openChest.y; }
+                else if (openPuzzle) { objX = openPuzzle.x; objY = openPuzzle.y; }
+
+                const distFromObj = Math.hypot(player.x - objX, player.y - objY);
+                if (distFromObj <= 240 || dist <= 165) {
                     enemy.alerted = true;
-                    if (dist > 20) moveEntityWithSlide(enemy, (dx / dist) * 58, (dy / dist) * 58, deltaTime);
+                    alertedPackIndex += 1;
+                    // Interpose halfway between objective and player if still far
+                    const guardX = dist <= 110 ? player.x : (objX * 0.35 + player.x * 0.65);
+                    const guardY = dist <= 110 ? player.y : (objY * 0.35 + player.y * 0.65);
+                    if (dist > 20) steerEntitySmart(enemy, guardX, guardY, 64 * speedScale, deltaTime);
                 } else {
                     enemy.alerted = false;
-                    const hdx = enemy.homeX - enemy.x;
-                    const hdy = enemy.homeY - enemy.y;
-                    const hdist = Math.hypot(hdx, hdy);
-                    if (hdist > 6) moveEntityWithSlide(enemy, (hdx / hdist) * 44, (hdy / hdist) * 44, deltaTime);
+                    if (Math.hypot(enemy.homeX - enemy.x, enemy.homeY - enemy.y) > 6) {
+                        steerEntitySmart(enemy, enemy.homeX, enemy.homeY, 46, deltaTime);
+                    }
                 }
             } else {
-                if (dist <= 185 && enemy.name !== "Forest Slime") {
+                if (dist <= 195 && enemy.name !== "Forest Slime") {
                     enemy.alerted = true;
-                    if (dist > 20) moveEntityWithSlide(enemy, (dx / dist) * 68, (dy / dist) * 68, deltaTime);
+                    alertedPackIndex += 1;
+                    if (dist > 20) steerEntitySmart(enemy, flankX, flankY, 70 * speedScale, deltaTime);
                 } else {
                     enemy.alerted = false;
                     const pts = enemy.patrol;
                     if (Array.isArray(pts) && pts.length > 1) {
                         const target = pts[enemy.patrolIdx % pts.length];
-                        const pdx = target.x - enemy.x;
-                        const pdy = target.y - enemy.y;
-                        const pdist = Math.hypot(pdx, pdy);
-                        if (pdist < 8) enemy.patrolIdx = (enemy.patrolIdx + 1) % pts.length;
-                        else moveEntityWithSlide(enemy, (pdx / pdist) * 36, (pdy / pdist) * 36, deltaTime);
+                        if (Math.hypot(target.x - enemy.x, target.y - enemy.y) < 10) {
+                            enemy.patrolIdx = (enemy.patrolIdx + 1) % pts.length;
+                        } else {
+                            steerEntitySmart(enemy, target.x, target.y, 40 * speedScale, deltaTime);
+                        }
                     }
                 }
             }
@@ -530,6 +630,8 @@
 
         if (isBusy()) {
             player.moving = false;
+            playerVx = 0;
+            playerVy = 0;
             return;
         }
 
@@ -537,6 +639,8 @@
         if (player.dashTimer > 0) {
             player.dashTimer = Math.max(0, player.dashTimer - deltaTime);
             const dashStep = 560 * speedMult * deltaTime;
+            playerVx = player.dashDx * 560 * speedMult;
+            playerVy = player.dashDy * 560 * speedMult;
             const prevX = player.x;
             const prevY = player.y;
             const nx = player.x + player.dashDx * dashStep;
@@ -568,6 +672,8 @@
                 dy /= len;
             }
             const step = 195 * speedMult * deltaTime;
+            playerVx = dx * 195 * speedMult;
+            playerVy = dy * 195 * speedMult;
             const nextX = player.x + dx * step;
             const nextY = player.y + dy * step;
             const prevX = player.x;
@@ -578,6 +684,9 @@
 
             player.walkTime += deltaTime;
             if (player.x !== prevX || player.y !== prevY) markPositionDirty();
+        } else {
+            playerVx = 0;
+            playerVy = 0;
         }
 
         updateEnemies(deltaTime, time);
@@ -622,10 +731,42 @@
         return null;
     }
 
+    function openStage2GateModal() {
+        closeAllModals();
+        stage2GateOpen = true;
+        if (stage2GateSummary) {
+            const broken = Number(stage2Status?.brokenCount || 0);
+            const req = Number(stage2Status?.requiredCount || 10);
+            stage2GateSummary.textContent = stage2Status?.unlocked
+                ? `All ${req}/${req} Stage 1 Boss Seals are broken! Step into the Advanced Eclipse Gate to enter Stage 2.`
+                : `Defeat all ${req} Stage 1 Bosses to awaken the Advanced Eclipse Gate (${broken}/${req} seals broken).`;
+        }
+        if (stage2SealList) {
+            stage2SealList.textContent = "";
+            (stage2Status?.seals || []).forEach((seal) => {
+                const row = document.createElement("div");
+                row.className = "seal-row" + (seal.defeated ? " is-broken" : "");
+                const left = document.createElement("div");
+                const title = document.createElement("strong");
+                title.textContent = seal.name;
+                const meta = document.createElement("small");
+                meta.textContent = `${seal.mapName} (${seal.region})`;
+                left.append(title, meta);
+                const status = document.createElement("span");
+                status.textContent = seal.defeated ? "✅ Broken" : "🔒 Sealed";
+                status.style.color = seal.defeated ? (seal.color || "#ffe078") : "#9e96ad";
+                row.append(left, status);
+                stage2SealList.append(row);
+            });
+        }
+        if (stage2GateOverlay) stage2GateOverlay.hidden = false;
+    }
+
     function isPortalLocked(portal) {
         if (portal.gate === "dark_ruins") return !gameData.darkRuinsUnlocked;
         if (portal.gate === "ashen_citadel") return !gameData.ashenCitadelUnlocked;
         if (portal.gate === "astral_sanctum") return !gameData.astralUnlocked;
+        if (portal.gate === "stage2_eclipse") return !stage2Status?.unlocked;
         return false;
     }
 
@@ -657,9 +798,15 @@
         } else if (near.kind === "waystone") {
             interactionPrompt.innerHTML = "<span>Press</span> <kbd>E</kbd> <span>to attune Waystone (Heal &amp; Atlas)</span>";
         } else if (near.kind === "portal") {
-            interactionPrompt.textContent = isPortalLocked(near.data)
-                ? `Portal to ${near.data.targetMapName} is sealed—defeat the region boss first!`
-                : `Walk into portal to enter ${near.data.targetMapName}`;
+            if (near.data.gate === "stage2_eclipse") {
+                interactionPrompt.innerHTML = isPortalLocked(near.data)
+                    ? `<span>Press</span> <kbd>E</kbd> <span>to inspect Eclipse Gate Seals (${Number(stage2Status?.brokenCount || 0)}/${Number(stage2Status?.requiredCount || 10)})</span>`
+                    : `<span>✦ Walk in or press</span> <kbd>E</kbd> <span>to enter STAGE 2: Eclipse Crossroads</span>`;
+            } else {
+                interactionPrompt.textContent = isPortalLocked(near.data)
+                    ? `Portal to ${near.data.targetMapName} is sealed—defeat the region boss first!`
+                    : `Walk into portal to enter ${near.data.targetMapName}`;
+            }
         }
         interactionPrompt.hidden = false;
     }
@@ -669,7 +816,10 @@
         const layout = world.getMapLayout(currentMapId);
         for (const portal of layout.portals) {
             if (Math.hypot(player.x - portal.x, player.y - portal.y) <= 34) {
-                if (!isPortalLocked(portal)) void transitionToMap(portal.targetMapId);
+                if (!isPortalLocked(portal)) {
+                    if (portal.gate === "stage2_eclipse" && audio) audio.play("warp");
+                    void transitionToMap(portal.targetMapId);
+                }
                 return;
             }
         }
@@ -855,15 +1005,29 @@
                 dialogueActions.append(btn);
             };
             if (npc.role === "merchant") {
-                addBtn("Browse Wares", () => openShop());
+                addBtn("Browse Wares", () => openShop(false));
                 addBtn("Forge / Enchant", () => openForge("upgrade"));
+            } else if (npc.role === "luxury_merchant") {
+                addBtn("Luxury Stage 2 Wares", () => openShop(true));
+                addBtn("Forge (+1..+15)", () => openForge("upgrade"));
             } else if (npc.role === "blacksmith") {
-                addBtn("Upgrade (+1..+10)", () => openForge("upgrade"));
+                addBtn("Upgrade (+1..+15)", () => openForge("upgrade"));
                 addBtn("Runestone Enchant", () => openForge("enchant"));
+            } else if (npc.role === "tactical_scout") {
+                addBtn("Field First-Aid (Heal)", () => restAtSanctuary());
+                if (currentMapId >= 55) {
+                    addBtn("Luxury Stage 2 Wares", () => openShop(true));
+                } else {
+                    addBtn("Monster Bestiary", () => openBestiary());
+                }
             } else if (npc.role === "healer" || npc.role === "archivist" || npc.role === "elder") {
                 addBtn("Restore HP & MP", () => restAtSanctuary());
                 addBtn("Alchemy Cauldron", () => openForge("alchemy"));
-                addBtn("Hero Hall / Class", () => openHero("classes"));
+                if (npc.id === "lantern_keeper") {
+                    addBtn("Luxury Stage 2 Wares", () => openShop(true));
+                } else {
+                    addBtn("Hero Hall / Class", () => openHero("classes"));
+                }
             }
             addBtn("Astral Rift", () => openRift());
             addBtn("Quest Journal", () => openQuests());
@@ -904,8 +1068,17 @@
         const ownedById = new Map();
         inventoryItems.forEach((inv) => ownedById.set(Number(inv.id), inv));
 
+        const shopTitleEl = document.getElementById("shop-title");
+        if (shopTitleEl) {
+            shopTitleEl.textContent = shopLuxuryMode ? "Stage 2 Luxury Outfitter (Tier 7–10)" : "Merchant Wares";
+        }
+
         gameData.shopItems
-            .filter((item) => shopFilter === "all" || item.type === shopFilter)
+            .filter((item) => {
+                const tier = Number(item.tier || 1);
+                if (shopLuxuryMode ? tier < 7 : tier >= 7) return false;
+                return shopFilter === "all" || item.type === shopFilter;
+            })
             .forEach((item) => {
                 const card = document.createElement("article");
                 card.className = "item-card";
@@ -951,9 +1124,10 @@
             });
     }
 
-    function openShop() {
+    function openShop(luxuryMode = null) {
         if (battleActive || battleStarting || transitioning) return;
         closeAllModals();
+        shopLuxuryMode = luxuryMode === null ? [55, 60, 65, 75, 80].includes(currentMapId) : Boolean(luxuryMode);
         shopOpen = true;
         if (shopOverlay) shopOverlay.hidden = false;
         renderShop();
@@ -961,7 +1135,7 @@
 
     // Blacksmith Forge, Runestone Enchanting & Alchemy Cauldron Modal
     function canForgeOnCurrentMap() {
-        return currentMap.difficulty === "Safe" || [1, 29, 38, 43].includes(currentMapId);
+        return currentMap.difficulty === "Safe" || [1, 29, 38, 43, 47, 55, 70, 75, 80].includes(currentMapId);
     }
 
     function renderForge() {
@@ -1447,15 +1621,22 @@
         const W = atlasCanvas.width;
         const H = atlasCanvas.height;
         const regionCenters = {
-            "Emerald Heartland": [95, 155, "#74b86a"],
-            "Shadow Wilds": [195, 105, "#4c8a5a"],
-            "Sunken Catacombs": [275, 225, "#9c87d6"],
-            "Frostpeak Mountains": [355, 78, "#8fd6f2"],
-            "Sunscorch Sands": [445, 225, "#e6b85c"],
-            "Mire of Whispers": [525, 105, "#83cf6b"],
-            "Clockwork Bastion": [595, 215, "#e0a55a"],
-            "Ashen Wastes": [665, 145, "#e86e4a"],
-            "Astral Sanctum": [670, 55, "#a99aff"]
+            "Emerald Heartland": [65, 130, "#74b86a"],
+            "Shadow Wilds": [132, 72, "#4c8a5a"],
+            "Sunken Catacombs": [175, 198, "#9c87d6"],
+            "Frostpeak Mountains": [228, 72, "#8fd6f2"],
+            "Sunscorch Sands": [275, 200, "#e6b85c"],
+            "Mire of Whispers": [326, 86, "#83cf6b"],
+            "Clockwork Bastion": [368, 200, "#e0a55a"],
+            "Ashen Wastes": [416, 128, "#e86e4a"],
+            "Astral Sanctum": [422, 48, "#a99aff"],
+            // Stage 2: The Shattered Beyond
+            "Eclipse Crossroads": [490, 145, "#d88cff"],
+            "Crimson Labyrinth": [540, 74, "#ff6884"],
+            "Abyssal Neon Reef": [556, 215, "#52fff2"],
+            "Iron Skyforge": [618, 92, "#ffd166"],
+            "Porcelain Gardens": [635, 208, "#f5e6d8"],
+            "Sanctuary of Nowhere": [676, 135, "#ffe9a8"]
         };
 
         actx.fillStyle = "#191f1c";
@@ -1533,7 +1714,10 @@
         const container = document.getElementById("atlas-regions");
         const summary = document.getElementById("worldmap-summary");
         if (summary) {
-            summary.textContent = `Discovered ${discoveredMapIds.size}/${gameData.worldMaps.length} maps across 9 Regions. Click any glowing cyan Waystone node on the map or below to teleport instantly.`;
+            const sealsTxt = stage2Status?.unlocked
+                ? "Stage 2 Eclipse Gate OPEN"
+                : `Stage 2 Gate: ${Number(stage2Status?.brokenCount || 0)}/${Number(stage2Status?.requiredCount || 10)} Stage 1 Boss Seals`;
+            summary.textContent = `Discovered ${discoveredMapIds.size}/${gameData.worldMaps.length} maps across 15 Regions (${sealsTxt}). Click any glowing cyan Waystone node to teleport instantly.`;
         }
         drawGraphicalAtlas();
         if (container) {
@@ -1799,11 +1983,16 @@
     function updateIntentAndStatusUI() {
         if (!battleMonster) return;
         if (battleIntentBadge) {
-            if (battleMonster.intent === "charging") {
-                battleIntentBadge.textContent = "⚡ Heavy Charge — DEFEND to Parry!";
-                battleIntentBadge.hidden = false;
-            } else if (battleMonster.intent === "guarding") {
-                battleIntentBadge.textContent = "🛡 Fortified Guard — POWER STRIKE to Shatter!";
+            const intentLabels = {
+                charging: "⚡ Heavy Charge — DEFEND to Parry or STUN!",
+                guarding: "🛡 Fortified Guard (Mends HP!) — POWER STRIKE to Shatter!",
+                mirror_stance: "🪞 Mirror Illusion (Reflects Attack!) — Use SKILL or POWER STRIKE!",
+                ambush: "🗡 Lethal Ambush (-22% DEF!) — DEFEND to Block Sunder!",
+                siphon: "🔮 Arcane Siphon (Shatters Barrier & MP!) — STUN or Strike!"
+            };
+            const label = intentLabels[battleMonster.intent];
+            if (label) {
+                battleIntentBadge.textContent = label;
                 battleIntentBadge.hidden = false;
             } else {
                 battleIntentBadge.hidden = true;
@@ -1835,6 +2024,10 @@
         if (battlePlayerFury) {
             battlePlayerFury.hidden = playerFuryTurns <= 0;
             battlePlayerFury.textContent = `⚔ Fury (${playerFuryTurns})`;
+        }
+        if (battlePlayerVuln) {
+            battlePlayerVuln.hidden = playerVulnerableTurns <= 0;
+            battlePlayerVuln.textContent = `💔 Sundered -22% DEF (${playerVulnerableTurns})`;
         }
     }
 
@@ -1890,6 +2083,7 @@
             powerStrikeCooldown = Number(result.powerStrikeCooldown || 0);
             playerBarrier = Number(result.playerBarrier || 0);
             playerFuryTurns = Number(result.playerFuryTurns || 0);
+            playerVulnerableTurns = Number(result.playerVulnerableTurns || 0);
             battleActive = true;
             battleFinished = false;
             updateHud(result.player);
@@ -1958,6 +2152,20 @@
         setText("battle-potion-count", `(${potionCount})`);
 
         updateIntentAndStatusUI();
+        if (bossPortraitWrap && battleBossPortrait) {
+            const showPortrait = Boolean(battleMonster.isBoss) && window.RealmBossArt && window.RealmBossArt.hasBossArt(battleMonster.id || battleMonster.monsterId);
+            bossPortraitWrap.hidden = !showPortrait;
+            if (bossPhaseBadge) {
+                const phase = Number(battleMonster.bossPhase || 1);
+                const isHirono = Number(battleMonster.id || battleMonster.monsterId) === 72;
+                bossPhaseBadge.hidden = !isHirono;
+                if (isHirono) {
+                    const labels = { 1: "Phase 1 · Quiet Shelter", 2: "Phase 2 · Fractured Porcelain", 3: "Phase 3 · Sovereign of Nowhere" };
+                    bossPhaseBadge.textContent = labels[phase] || labels[1];
+                    bossPhaseBadge.className = `boss-phase-badge phase-${phase}`;
+                }
+            }
+        }
         setBattleButtonsDisabled(battleActionPending || battleFinished);
         if (battleFinished && runButton) runButton.disabled = false;
     }
@@ -1998,6 +2206,7 @@
             if (result.powerStrikeCooldown !== undefined) powerStrikeCooldown = Math.max(0, Number(result.powerStrikeCooldown));
             if (result.playerBarrier !== undefined) playerBarrier = Number(result.playerBarrier);
             if (result.playerFuryTurns !== undefined) playerFuryTurns = Number(result.playerFuryTurns);
+            if (result.playerVulnerableTurns !== undefined) playerVulnerableTurns = Number(result.playerVulnerableTurns);
             if (result.quests) questChain = result.quests;
             syncProgressionMeta(result);
             updateHud(result.player);
@@ -2017,6 +2226,7 @@
             if (Number(result.damage) > 0) {
                 showFloatingFeedback("monster-damage-float", result.isCrit ? `CRIT -${result.damage}!` : `-${result.damage}`, Boolean(result.isCrit));
                 shakeCombatant("monster-combatant");
+                bossHurtFlashUntil = performance.now() + 260;
             }
             if (Number(result.healing) > 0) showFloatingFeedback("player-heal-float", `+${result.healing} HP`);
             if (Number(result.monsterDamage) > 0) {
@@ -2043,6 +2253,7 @@
                     battleMonster.hp = Number(result.monster.hp);
                     battleMonster.intent = result.monster.intent || "normal";
                     battleMonster.statuses = result.monster.statuses || {};
+                    if (result.monster.bossPhase !== undefined) battleMonster.bossPhase = Number(result.monster.bossPhase);
                 }
                 updateBattleUI();
             } else if (result.result === "victory") {
@@ -2067,7 +2278,10 @@
                     gameData.astralUnlocked = true;
                     showTreasureToast("Starfall Causeway to the Astral Sanctum is now unsealed!");
                 }
-                if (result.finalBoss && result.victoryStats) {
+                if (result.stage2JustUnlocked) {
+                    showTreasureToast("✦ ALL 10 STAGE 1 SEALS BROKEN! Return to Emerald Village to enter Stage 2!");
+                }
+                if ((result.finalBoss || result.stage2FinalBoss) && result.victoryStats) {
                     closeBattle();
                     showVictoryScreen(result.victoryStats);
                     return;
@@ -2116,9 +2330,11 @@
         powerStrikeCooldown = 0;
         playerBarrier = 0;
         playerFuryTurns = 0;
+        playerVulnerableTurns = 0;
         activeEncounter = null;
         battleMonster = null;
         if (battleOverlay) battleOverlay.hidden = true;
+        if (bossPortraitWrap) bossPortraitWrap.hidden = true;
         if (battleRiftNext) battleRiftNext.hidden = true;
         if (runButton) runButton.textContent = "Run";
         updateMusicForCurrentMap();
@@ -2216,6 +2432,23 @@
         setEl("final-level", stats.level);
         setEl("final-gold", stats.gold);
         setEl("final-monsters", stats.monstersDefeated);
+        const isStage2 = Number(stats.stage || 1) === 2;
+        if (victoryKickerEl) {
+            victoryKickerEl.textContent = isStage2 ? "The Shattered Beyond Conquered" : "The Lost Kingdom Reclaimed";
+        }
+        if (victorySubtitleEl) {
+            victorySubtitleEl.textContent = isStage2
+                ? "Sovereign of Nowhere — Little Nowhere Companion & Title Unlocked!"
+                : (stage2Status?.unlocked
+                    ? "Champion of the Nine Realms! Stage 2 Eclipse Gate is now OPEN in Emerald Village!"
+                    : "Champion of the Nine Realms! Break all 10 Stage 1 Boss Seals to unlock Stage 2.");
+        }
+        if (victoryReturnVillageBtn) {
+            victoryReturnVillageBtn.hidden = isStage2;
+            victoryReturnVillageBtn.textContent = stage2Status?.unlocked
+                ? "✦ Return to Emerald Village — Enter Stage 2"
+                : "Return to Emerald Village (Inspect Stage 2 Gate)";
+        }
         victoryOpen = true;
         keys.clear();
         victoryOverlay.hidden = false;
@@ -2363,10 +2596,30 @@
             solvedPuzzles,
             darkRuinsUnlocked: gameData.darkRuinsUnlocked,
             ashenCitadelUnlocked: gameData.ashenCitadelUnlocked,
-            astralUnlocked: gameData.astralUnlocked
+            astralUnlocked: gameData.astralUnlocked,
+            stage2Status
         });
         renderer.drawPlayer(time, player, currentPlayer.name, currentPlayer, dashTrail);
         renderer.drawFloatingTexts(floatingTexts);
+
+        if (battleActive && battleMonster && battleMonster.isBoss && battleBossPortrait && window.RealmBossArt) {
+            const pctx = battleBossPortrait.getContext("2d");
+            if (pctx) {
+                window.RealmBossArt.drawPortrait(
+                    pctx,
+                    battleBossPortrait.width,
+                    battleBossPortrait.height,
+                    battleMonster.id || battleMonster.monsterId,
+                    battleMonster.name,
+                    time,
+                    {
+                        phase: Number(battleMonster.bossPhase || 1),
+                        intent: battleMonster.intent || "normal",
+                        hurtFlash: performance.now() < bossHurtFlashUntil
+                    }
+                );
+            }
+        }
 
         if (coordinateLabel) {
             coordinateLabel.textContent = `X ${Math.round(player.x)} · Y ${Math.round(player.y)}`;
@@ -2433,6 +2686,17 @@
             else if (near.kind === "puzzle") openPuzzle(near.data);
             else if (near.kind === "boss") void triggerEncounterWithBanner(near.data);
             else if (near.kind === "waystone") void restAtSanctuary(true);
+            else if (near.kind === "portal") {
+                if (near.data.gate === "stage2_eclipse") {
+                    if (isPortalLocked(near.data)) openStage2GateModal();
+                    else {
+                        if (audio) audio.play("warp");
+                        void transitionToMap(near.data.targetMapId);
+                    }
+                } else if (!isPortalLocked(near.data)) {
+                    void transitionToMap(near.data.targetMapId);
+                }
+            }
             return;
         }
         if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
@@ -2473,6 +2737,13 @@
     document.getElementById("quests-toggle")?.addEventListener("click", () => (questsOpen ? closeAllModals() : openQuests()));
     document.getElementById("inventory-toggle")?.addEventListener("click", () => (inventoryOpen ? closeAllModals() : openInventory()));
     document.getElementById("continue-exploring")?.addEventListener("click", () => { victoryOpen = false; if (victoryOverlay) victoryOverlay.hidden = true; });
+    document.getElementById("stage2-gate-close")?.addEventListener("click", closeAllModals);
+    victoryReturnVillageBtn?.addEventListener("click", () => {
+        victoryOpen = false;
+        if (victoryOverlay) victoryOverlay.hidden = true;
+        if (audio) audio.play("warp");
+        void transitionToMap(1, true);
+    });
 
     document.getElementById("shrine-blessing-btn")?.addEventListener("click", () => void claimWorldEvent("fortune_shrine", "blessing"));
     document.getElementById("shrine-sacrifice-btn")?.addEventListener("click", () => void claimWorldEvent("fortune_shrine", "sacrifice"));

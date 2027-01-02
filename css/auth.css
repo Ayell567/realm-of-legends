@@ -1,40 +1,102 @@
+/* Royal Ivory, Champagne Gold & Gilded Emerald Theme
+   Auth, Password, Create Character, Dashboard, Logout Modal & Leaderboard */
+
 .auth-page {
+    --ivory: #FCF9F2;
+    --parchment: #F4EFE3;
+    --ink-emerald: #152A21;
+    --gold: #C29B48;
+    --gold-border: #D4B97E;
+    --gold-deep: #8F733B;
+    --emerald: #275744;
+    --emerald-hi: #3D7860;
+    --text-body: #3D453F;
+    --text-muted: #767063;
+
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 28px;
     padding: 28px 5.5% 48px;
+    color: var(--ink-emerald);
     background:
-        radial-gradient(circle at 15% 15%, rgba(201, 154, 67, 0.14), transparent 24rem),
-        var(--cream);
+        radial-gradient(circle at 78% 18%, rgba(245, 214, 136, 0.34), transparent 32rem),
+        radial-gradient(circle at 16% 80%, rgba(194, 155, 72, 0.12), transparent 28rem),
+        var(--parchment);
+    font-family: "DM Sans", Inter, system-ui, -apple-system, sans-serif;
 }
 
 .auth-brand {
     align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
+    color: var(--gold-deep);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
 }
 
 .auth-brand strong {
-    color: var(--green);
+    color: var(--gold-deep);
+    font-weight: 700;
+}
+
+.auth-page .brand-mark {
+    width: 46px;
+    height: 46px;
+    border: 1.5px solid #CBB074;
+    border-radius: 50%;
+    color: #AD8A42;
+    background: radial-gradient(circle, #FFFDF9 0%, #F4ECDC 100%);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 21px;
+    font-weight: 700;
+    box-shadow:
+        0 0 0 3px rgba(203, 176, 116, 0.2),
+        inset 0 0 0 2px #FFFDF9,
+        inset 0 0 0 3px rgba(194, 155, 72, 0.35),
+        0 4px 10px rgba(145, 118, 60, 0.15);
 }
 
 .auth-card {
     width: min(520px, 100%);
     margin: auto 0;
     padding: 44px;
-    border: 1px solid rgba(24, 33, 31, 0.12);
-    background: rgba(255, 253, 247, 0.92);
-    box-shadow: 0 24px 70px rgba(24, 33, 31, 0.10);
+    border: 1.5px solid #D8C394;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EC 100%);
+    color: var(--ink-emerald);
+    box-shadow:
+        0 0 0 4px rgba(216, 195, 148, 0.18),
+        0 22px 55px rgba(136, 110, 56, 0.14),
+        inset 0 1px 0 #FFFFFF;
+}
+
+.auth-card .eyebrow {
+    color: #9B7E42;
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+}
+
+.auth-card .eyebrow span {
+    background: #CBB074;
 }
 
 .auth-card h1 {
-    margin: 0 0 28px;
-    font-size: clamp(42px, 8vw, 64px);
-    line-height: 1;
+    margin: 0 0 24px;
+    color: var(--ink-emerald);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: clamp(32px, 5vw, 44px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
 }
 
 .auth-card form {
@@ -42,12 +104,12 @@
 }
 
 .auth-card label {
-    margin: 14px 0 8px;
-    color: var(--green);
-    font-family: Arial, Helvetica, sans-serif;
+    margin: 15px 0 8px;
+    color: #6E6759;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
+    font-weight: 700;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
 }
 
@@ -55,47 +117,79 @@
     width: 100%;
     height: 50px;
     padding: 0 15px;
-    border: 1px solid rgba(24, 33, 31, 0.18);
-    border-radius: 0;
+    border: 1.5px solid #DCD0B4;
+    border-radius: 8px;
     outline: none;
-    color: var(--ink);
-    background: var(--white);
-    font-family: Arial, Helvetica, sans-serif;
+    color: var(--ink-emerald);
+    background: #FFFDF9;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 15px;
+    box-shadow: inset 0 2px 4px rgba(140, 114, 58, 0.06);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.auth-card input::placeholder {
+    color: #9E9788;
 }
 
 .auth-card input:focus {
     border-color: var(--gold);
-    box-shadow: 0 0 0 3px rgba(201, 154, 67, 0.12);
+    box-shadow:
+        inset 0 2px 4px rgba(140, 114, 58, 0.06),
+        0 0 0 3px rgba(194, 155, 72, 0.18);
 }
 
+.auth-card input:-webkit-autofill,
+.auth-card input:-webkit-autofill:hover,
+.auth-card input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #FFFDF9 inset !important;
+    -webkit-text-fill-color: #152A21 !important;
+    caret-color: #152A21;
+    border-color: #CBB074;
+}
+
+/* Signature Gilded Double-Rimmed Emerald Gem Primary Button */
 .auth-submit {
     height: 52px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     margin-top: 24px;
-    border: 0;
-    color: var(--white);
-    background: var(--green);
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.1em;
+    border: 2px solid #D4B46A;
+    border-radius: 9px;
+    color: #FFFFFF;
+    background: linear-gradient(180deg, #3D7860 0%, #275744 54%, #1D4535 100%);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
+    box-shadow:
+        0 0 0 3px rgba(226, 201, 140, 0.42),
+        0 10px 22px rgba(145, 118, 60, 0.28),
+        inset 0 0 0 1.5px rgba(247, 229, 178, 0.55),
+        inset 0 1px 2px rgba(255, 255, 255, 0.4);
+    transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .auth-submit:hover {
-    background: #16372d;
+    transform: translateY(-2px);
+    background: linear-gradient(180deg, #47896E 0%, #2D654F 54%, #214F3D 100%);
+    border-color: #E2C57E;
+    box-shadow:
+        0 0 0 3.5px rgba(226, 201, 140, 0.58),
+        0 14px 26px rgba(145, 118, 60, 0.36),
+        inset 0 0 0 1.5px rgba(255, 240, 198, 0.7),
+        inset 0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
 .auth-note {
-    margin: -14px 0 18px;
-    color: #59615e;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    line-height: 1.5;
+    margin: -12px 0 18px;
+    color: var(--text-muted);
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.55;
 }
 
 .auth-inline-row {
@@ -105,35 +199,51 @@
 }
 
 .auth-inline-link {
-    color: var(--green);
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
+    color: var(--emerald);
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 12.5px;
     font-weight: 700;
     text-decoration: underline;
+    transition: color 160ms ease;
+}
+
+.auth-inline-link:hover {
+    color: #9A7630;
 }
 
 .auth-switch {
     margin: 22px 0 0;
     text-align: center;
-    color: #747b78;
-    font-family: Arial, Helvetica, sans-serif;
+    color: var(--text-muted);
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 13px;
 }
 
 .auth-switch a {
-    color: var(--green);
-    font-weight: 800;
+    color: var(--emerald);
+    font-weight: 700;
     text-decoration: underline;
+}
+
+.auth-switch a:hover {
+    color: #9A7630;
 }
 
 .form-errors,
 .form-success {
     margin: 0 0 18px;
     padding: 12px 15px;
-    border-left: 3px solid #a24e43;
-    background: rgba(162, 78, 67, 0.08);
-    font-family: Arial, Helvetica, sans-serif;
+    border-radius: 8px;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 13px;
+    line-height: 1.5;
+}
+
+.form-errors {
+    border: 1px solid rgba(181, 68, 52, 0.35);
+    border-left: 4px solid #B54434;
+    background: rgba(181, 68, 52, 0.08);
+    color: #7D2418;
 }
 
 .form-errors p {
@@ -141,10 +251,13 @@
 }
 
 .form-success {
-    border-left-color: var(--green);
-    background: rgba(31, 74, 61, 0.08);
+    border: 1px solid rgba(46, 111, 78, 0.32);
+    border-left: 4px solid #2E6F4E;
+    background: rgba(46, 111, 78, 0.09);
+    color: #1A4732;
 }
 
+/* Gilded Parchment Stat Pills */
 .starting-stats {
     display: flex;
     flex-wrap: wrap;
@@ -153,22 +266,26 @@
 }
 
 .starting-stats span {
-    padding: 8px 10px;
-    border: 1px solid rgba(201, 154, 67, 0.35);
-    color: var(--green);
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    font-weight: 800;
+    padding: 8px 12px;
+    border: 1px solid #DDD0B4;
+    border-radius: 7px;
+    background: #FAF5E9;
+    color: #1B362B;
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 11.5px;
+    font-weight: 700;
+    box-shadow: inset 0 1px 0 #FFFFFF;
 }
 
 .dashboard-card {
-    width: min(740px, 100%);
+    width: min(760px, 100%);
 }
 
 .create-card {
-    width: min(720px, 100%);
+    width: min(740px, 100%);
 }
 
+/* Hero Class Selection Cards (character/create.php) */
 .class-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -192,26 +309,35 @@
 
 .class-option-body {
     height: 100%;
-    padding: 13px 14px;
-    border: 1px solid rgba(24, 33, 31, 0.16);
-    background: var(--white);
+    padding: 14px 15px;
+    border: 1.5px solid #DFD2B8;
+    border-radius: 9px;
+    background: #FFFDF9;
+    box-shadow: 0 4px 12px rgba(145, 118, 60, 0.06);
     transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.class-option-body:hover {
+    border-color: var(--gold-border);
 }
 
 .class-option input[type="radio"]:checked + .class-option-body {
     border-color: var(--gold);
-    background: rgba(201, 154, 67, 0.1);
-    box-shadow: 0 0 0 2px rgba(201, 154, 67, 0.25);
+    background: linear-gradient(180deg, #FFFBF0 0%, #F6ECD4 100%);
+    box-shadow:
+        0 0 0 2px rgba(194, 155, 72, 0.25),
+        0 8px 18px rgba(145, 118, 60, 0.14);
 }
 
 .class-option-head {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 5px;
-    color: var(--green);
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 15px;
+    margin-bottom: 6px;
+    color: var(--ink-emerald);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 14.5px;
+    font-weight: 700;
 }
 
 .class-icon {
@@ -219,12 +345,12 @@
 }
 
 .class-tagline {
-    margin: 0 0 8px;
-    color: #59615e;
-    font-family: Arial, Helvetica, sans-serif;
+    margin: 0 0 9px;
+    color: var(--text-muted);
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 12px;
     font-weight: 400;
-    line-height: 1.4;
+    line-height: 1.45;
 }
 
 .class-skills {
@@ -234,33 +360,33 @@
 }
 
 .class-skills span {
-    padding: 3px 7px;
-    border: 1px solid rgba(31, 74, 61, 0.25);
-    color: var(--green);
-    font-family: Arial, Helvetica, sans-serif;
+    padding: 3px 8px;
+    border: 1px solid rgba(46, 111, 78, 0.3);
+    border-radius: 4px;
+    background: rgba(46, 111, 78, 0.08);
+    color: #1F523B;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 10px;
     font-weight: 700;
 }
 
 .dashboard-subtitle {
     margin: -4px 0 8px;
-    color: #59615e;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    font-weight: 700;
+    color: var(--text-muted);
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
 }
 
 .dashboard-bars-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.stat-meter-fill.is-mp {
-    background: linear-gradient(90deg, #2b6cb0, #4fc3f7);
-}
-
 .stat-highlight {
     border-color: var(--gold) !important;
-    background: rgba(201, 154, 67, 0.14);
+    background: linear-gradient(180deg, #FFF9E8, #F6E7C1) !important;
+    color: #876520 !important;
+    box-shadow: 0 4px 12px rgba(194, 155, 72, 0.2) !important;
 }
 
 .dashboard-link-btn {
@@ -269,8 +395,9 @@
     justify-content: center;
 }
 
+/* Leaderboard Table (leaderboard.php) */
 .leaderboard-card {
-    width: min(920px, 100%);
+    width: min(940px, 100%);
 }
 
 .leaderboard-nav-actions {
@@ -281,37 +408,41 @@
 
 .leaderboard-table-wrap {
     overflow-x: auto;
-    margin-top: 12px;
-    border: 1px solid rgba(24, 33, 31, 0.12);
-    background: var(--white);
+    margin-top: 14px;
+    border: 1.5px solid #DFCFAF;
+    border-radius: 9px;
+    background: #FFFDF9;
+    box-shadow: 0 8px 20px rgba(145, 118, 60, 0.07);
 }
 
 .leaderboard-table {
     width: 100%;
     border-collapse: collapse;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 13px;
+    color: var(--ink-emerald);
 }
 
 .leaderboard-table th,
 .leaderboard-table td {
     padding: 12px 14px;
     text-align: left;
-    border-bottom: 1px solid rgba(24, 33, 31, 0.08);
+    border-bottom: 1px solid #ECE2CD;
     white-space: nowrap;
 }
 
 .leaderboard-table th {
-    color: var(--green);
-    background: rgba(201, 154, 67, 0.1);
+    color: #8A6B2D;
+    background: linear-gradient(180deg, #FAF5E8, #F3EBD6);
+    font-family: "Cinzel", Georgia, serif;
     font-size: 11px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .leaderboard-table tr.is-self {
-    background: rgba(31, 74, 61, 0.09);
+    background: rgba(46, 111, 78, 0.09);
 }
 
 .lb-rank {
@@ -322,16 +453,17 @@
 
 .lb-title {
     display: block;
-    color: #6b726f;
+    color: var(--text-muted);
     font-size: 11px;
 }
 
 .leaderboard-empty {
     text-align: center !important;
-    color: #6b726f;
+    color: var(--text-muted);
     padding: 28px !important;
 }
 
+/* Dashboard Header, Location Badge & Progress Meters */
 .dashboard-header {
     display: flex;
     align-items: flex-start;
@@ -341,52 +473,58 @@
 }
 
 .dashboard-header h1 {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .location-badge {
-    padding: 7px 12px;
-    border: 1px solid rgba(201, 154, 67, 0.5);
-    color: var(--green);
-    background: rgba(201, 154, 67, 0.09);
-    font-family: Arial, Helvetica, sans-serif;
+    padding: 7px 14px;
+    border: 1px solid #D4B97A;
+    border-radius: 7px;
+    color: #8A6B2D;
+    background: linear-gradient(180deg, #FFFDF9, #F5ECDA);
+    font-family: "Cinzel", Georgia, serif;
     font-size: 11px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+    box-shadow: 0 3px 10px rgba(145, 118, 60, 0.12), inset 0 1px 0 #FFFFFF;
 }
 
 .dashboard-bars {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
-    margin: 10px 0 4px;
+    margin: 14px 0 6px;
 }
 
 .stat-meter {
-    padding: 12px 14px;
-    border: 1px solid rgba(24, 33, 31, 0.1);
-    background: var(--white);
+    padding: 13px 15px;
+    border: 1px solid #E3D6BC;
+    border-radius: 9px;
+    background: #FFFDF9;
+    box-shadow: 0 4px 12px rgba(145, 118, 60, 0.06), inset 0 1px 0 #FFFFFF;
 }
 
 .stat-meter-labels {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 8px;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    color: #59615e;
+    margin-bottom: 9px;
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 11.5px;
+    color: var(--text-muted);
 }
 
 .stat-meter-labels strong {
-    color: var(--ink);
+    color: var(--ink-emerald);
 }
 
 .stat-meter-track {
-    height: 8px;
+    height: 10px;
     overflow: hidden;
-    background: rgba(24, 33, 31, 0.09);
+    border-radius: 4px;
+    background: #EAE2CF;
+    box-shadow: inset 0 1px 3px rgba(110, 90, 48, 0.18);
 }
 
 .stat-meter-fill {
@@ -396,23 +534,28 @@
 }
 
 .stat-meter-fill.is-hp {
-    background: linear-gradient(90deg, #8a382e, #c15d48);
+    background: linear-gradient(90deg, #9C3226, #D25040);
+}
+
+.stat-meter-fill.is-mp {
+    background: linear-gradient(90deg, #2568A8, #4BB7F5);
 }
 
 .stat-meter-fill.is-xp {
-    background: linear-gradient(90deg, #9d772f, #d3a64b);
+    background: linear-gradient(90deg, #A47B27, #DFBA5A);
 }
 
+/* Dashboard Actions & Signature Gilded Ivory Outlined Secondary Buttons */
 .dashboard-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
-    margin-top: 26px;
+    margin-top: 28px;
 }
 
 .dashboard-primary {
-    min-width: 190px;
+    min-width: 192px;
     margin-top: 0;
     padding: 0 24px;
 }
@@ -424,24 +567,40 @@
 .auth-secondary {
     height: 52px;
     padding: 0 22px;
-    border: 1px solid rgba(24, 33, 31, 0.24);
-    color: var(--ink);
-    background: transparent;
-    font-family: Arial, Helvetica, sans-serif;
+    border: 1.5px solid #D4BE90;
+    border-radius: 8px;
+    color: #2B332E;
+    background: linear-gradient(180deg, #FFFDF9 0%, #F5EFE2 100%);
+    font-family: "Cinzel", Georgia, serif;
     font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.1em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
-    transition: 160ms ease;
+    box-shadow:
+        0 0 0 2px rgba(212, 190, 144, 0.18),
+        0 5px 14px rgba(148, 122, 68, 0.12),
+        inset 0 1px 0 #FFFFFF;
+    transition: transform 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .auth-secondary:hover {
-    border-color: #a24e43;
-    color: #a24e43;
-    background: rgba(162, 78, 67, 0.06);
+    border-color: var(--gold);
+    color: var(--emerald);
+    transform: translateY(-1px);
+    box-shadow:
+        0 0 0 2.5px rgba(194, 155, 72, 0.28),
+        0 8px 18px rgba(148, 122, 68, 0.2),
+        inset 0 1px 0 #FFFFFF;
 }
 
+.logout-form .auth-secondary:hover {
+    border-color: #C75D4C;
+    color: #9E3223;
+    background: linear-gradient(180deg, #FFF9F7 0%, #FBECE8 100%);
+}
+
+/* Logout Confirmation Modal */
 .confirm-modal[hidden] {
     display: none;
 }
@@ -453,31 +612,50 @@
     display: grid;
     place-items: center;
     padding: 20px;
-    background: rgba(24, 33, 31, 0.56);
-    backdrop-filter: blur(3px);
+    background: rgba(21, 42, 33, 0.42);
+    backdrop-filter: blur(4px);
 }
 
 .confirm-modal-card {
     width: min(440px, 100%);
     padding: 32px;
-    border: 1px solid rgba(24, 33, 31, 0.16);
-    background: rgba(255, 253, 247, 0.98);
-    box-shadow: 0 24px 70px rgba(24, 33, 31, 0.28);
+    border: 1.5px solid #D8C394;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EC 100%);
+    color: var(--ink-emerald);
+    box-shadow:
+        0 0 0 4px rgba(216, 195, 148, 0.2),
+        0 24px 65px rgba(72, 58, 28, 0.26),
+        inset 0 1px 0 #FFFFFF;
+}
+
+.confirm-modal-card .eyebrow {
+    color: #9B7E42;
+}
+
+.confirm-modal-card .eyebrow span {
+    background: #CBB074;
 }
 
 .confirm-modal-card h2 {
     margin: 0 0 12px;
-    font-size: 28px;
-    line-height: 1.15;
-    color: var(--ink);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--ink-emerald);
 }
 
 .confirm-modal-text {
     margin: 0 0 24px;
-    color: #59615e;
-    font-family: Arial, Helvetica, sans-serif;
+    color: var(--text-body);
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 14px;
-    line-height: 1.55;
+    line-height: 1.6;
+}
+
+.confirm-modal-text strong {
+    color: var(--emerald);
 }
 
 .confirm-modal-actions {
@@ -490,20 +668,30 @@
 .auth-danger {
     height: 52px;
     padding: 0 22px;
-    border: 0;
-    color: var(--white);
-    background: #a24e43;
-    font-family: Arial, Helvetica, sans-serif;
+    border: 2px solid #E09F93;
+    border-radius: 9px;
+    color: #FFFFFF;
+    background: linear-gradient(180deg, #C44E3D 0%, #9E3223 55%, #84271A 100%);
+    font-family: "Cinzel", Georgia, serif;
     font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.1em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
-    transition: 160ms ease;
+    box-shadow:
+        0 0 0 2px rgba(196, 78, 61, 0.2),
+        0 8px 18px rgba(158, 50, 35, 0.26),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
 .auth-danger:hover {
-    background: #833c33;
+    transform: translateY(-1px);
+    background: linear-gradient(180deg, #D15947 0%, #AC3929 55%, #8F2C1E 100%);
+    box-shadow:
+        0 0 0 3px rgba(196, 78, 61, 0.3),
+        0 10px 22px rgba(158, 50, 35, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .auth-danger:disabled {
@@ -518,11 +706,7 @@
         grid-template-columns: 1fr;
     }
 
-    .dashboard-actions {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
+    .dashboard-actions,
     .confirm-modal-actions {
         flex-direction: column;
         align-items: stretch;
@@ -534,8 +718,15 @@
     .auth-danger {
         width: 100%;
     }
+
     .auth-brand {
         font-size: 13px;
+    }
+
+    .auth-brand .brand-mark {
+        width: 38px;
+        height: 38px;
+        font-size: 17px;
     }
 
     .auth-page {

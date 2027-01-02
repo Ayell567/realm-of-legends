@@ -10,9 +10,12 @@ $loggedOut = !$loggedIn && (($_GET['logged_out'] ?? '') === '1');
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Realm of Legends: The Lost Kingdom — explore four perilous regions, battle bosses, and reclaim the realm.">
     <title>Realm of Legends | The Lost Kingdom</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=<?= @filemtime(__DIR__ . '/css/style.css') ?: 1 ?>">
 </head>
-<body>
+<body class="landing-body">
     <div class="page-shell">
         <header class="site-header">
             <a class="brand" href="index.php" aria-label="Realm of Legends home">
@@ -115,22 +118,22 @@ $loggedOut = !$loggedIn && (($_GET['logged_out'] ?? '') === '1');
                 <p class="eyebrow"><span></span> Four interconnected regions</p>
                 <h2>From sanctuary to volcanic fortress.</h2>
                 <div class="realm-grid">
-                    <article class="realm-card">
+                    <article class="realm-card realm-safe">
                         <span class="realm-tier">Level 1 · Safe</span>
                         <h3>Emerald Village</h3>
                         <p>Speak with the Village Elder to accept your first quest and visit the Merchant for potions, blades, and shields.</p>
                     </article>
-                    <article class="realm-card">
+                    <article class="realm-card realm-normal">
                         <span class="realm-tier">Level 2 · Normal</span>
                         <h3>Shadow Forest</h3>
                         <p>Clear out Forest Slimes for <em>Pembersihan Hutan</em> and defeat the Wild Goblin to unlock the ancient portal.</p>
                     </article>
-                    <article class="realm-card">
+                    <article class="realm-card realm-hard">
                         <span class="realm-tier">Level 3 · Hard</span>
                         <h3>Dark Ruins</h3>
                         <p>Navigate poison pools and spike traps, claim hidden treasure, and overcome the Shadow Knight and Ruins Warden.</p>
                     </article>
-                    <article class="realm-card">
+                    <article class="realm-card realm-nightmare">
                         <span class="realm-tier">Level 4 · Nightmare</span>
                         <h3>Ashen Citadel</h3>
                         <p>Survive cursed embers, Ashen Sentinels, and Magma Wyrms to face the Infernal Regent for the fate of the kingdom.</p>

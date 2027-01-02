@@ -133,6 +133,7 @@ $gameData = [
     'darkRuinsUnlocked' => (bool) $player['dark_ruins_unlocked'],
     'ashenCitadelUnlocked' => (bool) $player['ashen_citadel_unlocked'],
     'astralUnlocked' => in_array(9, $defeatedMonsterIds, true),
+    'stage2Status' => gameStage2SealStatus($allMonsters, $mapsById, $defeatedMonsterIds),
     'quest' => $headlineQuest,
     'quests' => $questChain,
     'shopItems' => $shopItems,
@@ -150,11 +151,14 @@ $gameData = [
         'slimeIndex' => (int) ($activeBattle['slime_index'] ?? -1),
         'monsterHp' => (int) $activeBattle['monster_hp'],
         'monsterMaxHp' => (int) ($activeBattle['monster_max_hp'] ?? $activeBattle['monster_hp']),
+        'isBoss' => !empty($activeBattle['monster_is_boss']),
+        'bossPhase' => (int) ($activeBattle['boss_phase'] ?? 1),
         'weakness' => $activeBattle['monster_weakness'] ?? null,
         'mastered' => !empty($activeBattle['species_mastered']),
         'statuses' => (object) ($activeBattle['monster_statuses'] ?? []),
         'playerBarrier' => (int) ($activeBattle['player_barrier'] ?? 0),
         'playerFuryTurns' => (int) ($activeBattle['player_fury_turns'] ?? 0),
+        'playerVulnerableTurns' => (int) ($activeBattle['player_vulnerable_turns'] ?? 0),
         'intent' => (string) ($activeBattle['enemy_intent'] ?? 'normal'),
         'powerStrikeCooldown' => (int) ($activeBattle['power_strike_cooldown'] ?? 0),
     ] : null,
@@ -297,12 +301,17 @@ $gameData = [
                                     <span id="battle-player-mp-text" class="mp-mini-label"></span>
                                     <span id="battle-player-barrier" class="status-chip is-barrier" hidden></span>
                                     <span id="battle-player-fury" class="status-chip is-fury" hidden></span>
+                                    <span id="battle-player-vuln" class="status-chip is-vuln" hidden></span>
                                 </div>
                                 <span class="floating-feedback damage-feedback" id="player-damage-float" aria-hidden="true"></span>
                                 <span class="floating-feedback heal-feedback" id="player-heal-float" aria-hidden="true"></span>
                             </div>
                             <div class="battle-versus">VS</div>
                             <div class="combatant" id="monster-combatant">
+                                <div class="boss-portrait-wrap" id="boss-portrait-wrap" hidden>
+                                    <canvas id="battle-boss-portrait" width="160" height="160" aria-label="Boss portrait"></canvas>
+                                    <span class="boss-phase-badge" id="boss-phase-badge" hidden>Phase 1</span>
+                                </div>
                                 <div class="combatant-label">
                                     <strong id="battle-monster-name">Monster</strong>
                                     <span id="battle-monster-hp-text"></span>
@@ -436,7 +445,7 @@ $gameData = [
                     <div class="feature-modal-card feature-modal-wide">
                         <div class="feature-modal-heading">
                             <div>
-                                <span class="dialogue-kicker">9 Regions · 54 Maps · Interactive Atlas</span>
+                                <span class="dialogue-kicker">15 Regions · 84 Maps · Stage 1 &amp; Stage 2 Atlas</span>
                                 <h2 id="worldmap-title">Kingdom World Atlas</h2>
                             </div>
                             <button class="dialogue-close" id="worldmap-close" type="button"
@@ -456,7 +465,7 @@ $gameData = [
                     <div class="feature-modal-card feature-modal-wide">
                         <div class="feature-modal-heading">
                             <div>
-                                <span class="dialogue-kicker">40 Creatures · Species Mastery (+10% Damage)</span>
+                                <span class="dialogue-kicker"><?= count($allMonsters) ?> Creatures · Species Mastery (+10% Damage)</span>
                                 <h2 id="bestiary-title">Monster Bestiary</h2>
                             </div>
                             <button class="dialogue-close" id="bestiary-close" type="button"
@@ -552,19 +561,39 @@ $gameData = [
                     </div>
                 </section>
 
+                <!-- Stage 2 Eclipse Gate Seal Checklist Modal -->
+                <section class="feature-modal" id="stage2-gate-overlay" role="dialog"
+                         aria-labelledby="stage2-gate-title" aria-modal="true" hidden>
+                    <div class="feature-modal-card feature-modal-wide">
+                        <div class="feature-modal-heading">
+                            <div>
+                                <span class="dialogue-kicker">Stage 2: The Shattered Beyond</span>
+                                <h2 id="stage2-gate-title">Advanced Eclipse Gate Seals</h2>
+                            </div>
+                            <button class="dialogue-close" id="stage2-gate-close" type="button"
+                                    aria-label="Close seal checklist">&times;</button>
+                        </div>
+                        <p class="feature-modal-intro" id="stage2-gate-summary"></p>
+                        <div class="seal-checklist-grid" id="stage2-seal-list"></div>
+                    </div>
+                </section>
+
                 <!-- Final Victory Modal -->
                 <section class="victory-overlay" id="victory-overlay" role="dialog"
                          aria-labelledby="victory-title" aria-modal="true" hidden>
                     <div class="victory-card">
-                        <span class="victory-kicker">The Lost Kingdom Reclaimed</span>
+                        <span class="victory-kicker" id="victory-kicker">The Lost Kingdom Reclaimed</span>
                         <h2 id="victory-title">VICTORY</h2>
-                        <p class="victory-subtitle">Champion of the Nine Realms!</p>
+                        <p class="victory-subtitle" id="victory-subtitle">Champion of the Nine Realms!</p>
                         <div class="victory-stats">
                             <div><strong id="final-level">1</strong><span>Level</span></div>
                             <div><strong id="final-gold">0</strong><span>Gold</span></div>
                             <div><strong id="final-monsters">0</strong><span>Victories</span></div>
                         </div>
                         <div class="victory-actions">
+                            <button class="victory-continue victory-stage2-btn" id="victory-return-village" type="button" hidden>
+                                ✦ Return to Emerald Village — Enter Stage 2
+                            </button>
                             <button class="victory-continue" id="continue-exploring" type="button">
                                 Continue Exploring
                             </button>
@@ -600,6 +629,7 @@ $gameData = [
     ) ?></script>
     <script src="audio.js?v=<?= @filemtime(__DIR__ . '/audio.js') ?: 1 ?>" defer></script>
     <script src="world-data.js?v=<?= @filemtime(__DIR__ . '/world-data.js') ?: 1 ?>" defer></script>
+    <script src="boss-art.js?v=<?= @filemtime(__DIR__ . '/boss-art.js') ?: 1 ?>" defer></script>
     <script src="renderer.js?v=<?= @filemtime(__DIR__ . '/renderer.js') ?: 1 ?>" defer></script>
     <script src="game.js?v=<?= @filemtime(__DIR__ . '/game.js') ?: 1 ?>" defer></script>
 </body>

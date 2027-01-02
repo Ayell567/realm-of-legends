@@ -250,6 +250,14 @@ function evolutionCompanions(): array
             'unlockRule' => 'Defeat 2 Bosses or reach Level 12.',
             'passive' => '+6 Attack; breathes searing embers every 2nd battle turn to inflict Burn.',
         ],
+        'hirono' => [
+            'key' => 'hirono',
+            'name' => 'Little Nowhere',
+            'title' => 'Keepsake Companion of the Paper Throne',
+            'color' => '#f5e6c4',
+            'unlockRule' => 'Defeat Hirono, The Little Nowhere King in Stage 2.',
+            'passive' => '+15% Attack & Defence, +20% Gold, and hurls origami memory shards every 2nd battle turn!',
+        ],
     ];
 }
 
@@ -333,6 +341,28 @@ function evolutionAlchemyRecipes(): array
             'materialQty' => 1,
             'description' => 'Brews 1× Panacea Elixir (+150 HP, +60 MP & cleanses debuffs).',
         ],
+        [
+            'key' => 'brew_transcendent',
+            'resultItemId' => 40,
+            'resultName' => 'Transcendent Elixir',
+            'resultQty' => 1,
+            'goldCost' => 350,
+            'materialId' => 35,
+            'materialName' => 'Eclipse Shard',
+            'materialQty' => 2,
+            'description' => 'Brews 1× Transcendent Elixir (+1,500 HP & +300 MP).',
+        ],
+        [
+            'key' => 'brew_porcelain_ward',
+            'resultItemId' => 42,
+            'resultName' => 'Porcelain Ward Vial',
+            'resultQty' => 1,
+            'goldCost' => 650,
+            'materialId' => 38,
+            'materialName' => 'Porcelain Fragment',
+            'materialQty' => 2,
+            'description' => 'Brews 1× Porcelain Ward Vial (+750 HP, +150 MP & +75 Shield Barrier).',
+        ],
     ];
 }
 
@@ -355,6 +385,12 @@ function evolutionAchievements(): array
         'archon_slayer'   => ['key' => 'archon_slayer',   'name' => 'Savior of Eternity',  'title' => 'Astral Sovereign',   'desc' => 'Defeat the Astral Archon.'],
         'rift_5'          => ['key' => 'rift_5',          'name' => 'Rift Diver',          'title' => 'Riftwalker',         'desc' => 'Clear Floor 5 of the Endless Astral Rift.'],
         'rift_15'         => ['key' => 'rift_15',         'name' => 'Lord of Infinity',    'title' => 'Eternal Legend',     'desc' => 'Clear Floor 15 of the Endless Astral Rift.'],
+        'stage2_unlocked' => ['key' => 'stage2_unlocked', 'name' => 'Beyond the Eclipse',  'title' => 'Eclipse Walker',     'desc' => 'Break all 10 Stage 1 Boss Seals and unseal Stage 2.'],
+        'explorer_84'     => ['key' => 'explorer_84',     'name' => 'Master of Both Realms','title' => 'Worldstrider',      'desc' => 'Discover all 84 maps across Stage 1 & Stage 2.'],
+        'forge_15'        => ['key' => 'forge_15',        'name' => 'Transcendent Artisan','title' => 'Apex Forgemaster',   'desc' => 'Forge any piece of equipment to +15.'],
+        'jester_kraken_slayer' => ['key' => 'jester_kraken_slayer', 'name' => 'Mirror & Abyss', 'title' => 'Tidebreaker', 'desc' => 'Defeat both Vexis, The Mirror Jester and Charybdis, The Lantern Kraken.'],
+        'porcelain_slayer'=> ['key' => 'porcelain_slayer','name' => 'Shattered Salon',     'title' => 'Kintsugi Knight',    'desc' => 'Defeat Mademoiselle Vitra, The Porcelain Empress.'],
+        'nowhere_sovereign'=> ['key' => 'nowhere_sovereign','name' => 'Beyond Nowhere',    'title' => 'Sovereign of Nowhere','desc' => 'Defeat Hirono, The Little Nowhere King and complete Stage 2!'],
     ];
 }
 
@@ -369,6 +405,12 @@ function evolutionBiomeWeakness(string $biome): ?string
         'clockwork' => 'lightning',
         'ruins'     => 'astral',
         'astral'    => 'astral',
+        'eclipse'   => 'astral',
+        'labyrinth' => 'fire',
+        'reef'      => 'lightning',
+        'skyforge'  => 'frost',
+        'porcelain' => 'fire',
+        'nowhere'   => 'astral',
         default     => null,
     };
 }

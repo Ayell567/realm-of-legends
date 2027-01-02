@@ -95,6 +95,65 @@
             particle: "rgba(196, 226, 255, 0.75)",
             grid: true,
             darkness: 0.24
+        },
+        eclipse: {
+            bg: "#1c1629",
+            tiles: ["#261e38", "#211930", "#2d2442", "#1e172c"],
+            speckle: "rgba(240, 198, 102, 0.22)",
+            pathOuter: "#4d3866",
+            pathInner: "#9c7b4a",
+            particle: "rgba(255, 214, 128, 0.65)",
+            grid: true,
+            darkness: 0.20
+        },
+        labyrinth: {
+            bg: "#2b1319",
+            tiles: ["#3b1a22", "#32161d", "#451e28", "#2e141a"],
+            speckle: "rgba(255, 165, 185, 0.16)",
+            pathOuter: "#591d2b",
+            pathInner: "#94354a",
+            particle: "rgba(255, 145, 165, 0.55)",
+            grid: true,
+            darkness: 0.24
+        },
+        reef: {
+            bg: "#0b2430",
+            tiles: ["#113444", "#0e2b38", "#153d50", "#0c2733"],
+            speckle: "rgba(82, 255, 242, 0.22)",
+            pathOuter: "#174b59",
+            pathInner: "#2c7c8f",
+            particle: "rgba(82, 255, 242, 0.62)",
+            darkness: 0.22
+        },
+        skyforge: {
+            bg: "#1e2738",
+            tiles: ["#29364d", "#232e42", "#30405b", "#202a3c"],
+            speckle: "rgba(255, 218, 118, 0.22)",
+            pathOuter: "#5c4d2e",
+            pathInner: "#b89549",
+            particle: "rgba(128, 228, 255, 0.68)",
+            grid: true,
+            darkness: 0.14
+        },
+        porcelain: {
+            bg: "#2c282e",
+            tiles: ["#3a343d", "#332e36", "#423b45", "#2f2a32"],
+            speckle: "rgba(247, 232, 214, 0.22)",
+            pathOuter: "#615158",
+            pathInner: "#cbb8ae",
+            particle: "rgba(255, 238, 220, 0.58)",
+            grid: true,
+            darkness: 0.16
+        },
+        nowhere: {
+            bg: "#252624",
+            tiles: ["#2e302c", "#292b28", "#343631", "#262825"],
+            speckle: "rgba(235, 220, 186, 0.22)",
+            pathOuter: "#4a4338",
+            pathInner: "#8f7e63",
+            particle: "rgba(245, 236, 214, 0.65)",
+            grid: false,
+            darkness: 0.18
         }
     };
 
@@ -113,7 +172,11 @@
         3: "#76d4ff",
         4: "#f2c14e",
         5: "#e88b5a",
-        6: "#d09cff"
+        6: "#d09cff",
+        7: "#e066ff",
+        8: "#66f0ff",
+        9: "#fff0d6",
+        10: "#ffd84d"
     };
 
     function createRenderer(context, world) {
@@ -559,7 +622,190 @@
             context.restore();
         }
 
-        function drawPortal(portal, locked, time) {
+        /**
+         * Advanced Ceremonial Eclipse Gate in Emerald Village (Stage 2 Portal).
+         * Shows 10 Sovereign Seal crystals lighting up as Stage 1 bosses fall,
+         * and erupts into a counter-rotating prismatic dimensional rift at 10/10!
+         */
+        function drawAdvancedStage2Portal(portal, sealStatus, time) {
+            const { x, y } = portal;
+            const seals = Array.isArray(sealStatus?.seals) ? sealStatus.seals : [];
+            const broken = Number(sealStatus?.brokenCount || 0);
+            const required = Number(sealStatus?.requiredCount || 10);
+            const unlocked = Boolean(sealStatus?.unlocked);
+
+            context.save();
+            context.translate(x, y);
+
+            // Ceremonial stone dais & summoning floor circle
+            const daisGrad = context.createRadialGradient(0, 0, 8, 0, 0, 58);
+            if (unlocked) {
+                daisGrad.addColorStop(0, "rgba(196, 130, 255, 0.42)");
+                daisGrad.addColorStop(0.55, "rgba(74, 48, 128, 0.28)");
+                daisGrad.addColorStop(1, "rgba(16, 12, 28, 0)");
+            } else {
+                daisGrad.addColorStop(0, "rgba(42, 38, 52, 0.55)");
+                daisGrad.addColorStop(1, "rgba(16, 12, 28, 0)");
+            }
+            context.fillStyle = daisGrad;
+            context.beginPath();
+            context.arc(0, 0, 58, 0, Math.PI * 2);
+            context.fill();
+
+            // Rotating octagram sigil ring
+            context.save();
+            context.rotate(unlocked ? time / 1400 : time / 6000);
+            context.strokeStyle = unlocked ? "rgba(255, 214, 102, 0.72)" : "rgba(130, 122, 145, 0.42)";
+            context.lineWidth = unlocked ? 1.8 : 1.2;
+            context.beginPath();
+            context.arc(0, 0, 44, 0, Math.PI * 2);
+            context.stroke();
+            for (let i = 0; i < 8; i += 1) {
+                const a = (i * Math.PI) / 4;
+                const b = ((i + 3) * Math.PI) / 4;
+                context.beginPath();
+                context.moveTo(Math.cos(a) * 42, Math.sin(a) * 42);
+                context.lineTo(Math.cos(b) * 42, Math.sin(b) * 42);
+                context.stroke();
+            }
+            context.restore();
+
+            // Twin flanking levitating rune monolith pillars
+            const hoverP = unlocked ? Math.sin(time / 340) * 3.5 : 0;
+            [-46, 46].forEach((px) => {
+                context.fillStyle = unlocked ? "#3a2e52" : "#3a3842";
+                context.strokeStyle = unlocked ? "#e8c468" : "#6e6a78";
+                context.lineWidth = 1.5;
+                context.beginPath();
+                context.moveTo(px - 6, 16 + hoverP);
+                context.lineTo(px - 4, -20 + hoverP);
+                context.lineTo(px, -28 + hoverP);
+                context.lineTo(px + 4, -20 + hoverP);
+                context.lineTo(px + 6, 16 + hoverP);
+                context.closePath();
+                context.fill();
+                context.stroke();
+                if (unlocked) {
+                    context.fillStyle = "#7cf2ff";
+                    context.shadowColor = "#7cf2ff";
+                    context.shadowBlur = 10;
+                    context.fillRect(px - 1.5, -14 + hoverP, 3, 20);
+                    context.shadowBlur = 0;
+                }
+            });
+
+            // Counter-rotating arcane rings + prismatic vortex core
+            if (unlocked) {
+                const pulse = 0.92 + Math.sin(time / 220) * 0.08;
+                context.save();
+                context.rotate(-time / 650);
+                context.strokeStyle = "#d47cff";
+                context.shadowColor = "#c85cff";
+                context.shadowBlur = 18;
+                context.lineWidth = 3.5;
+                context.setLineDash([14, 7]);
+                context.beginPath();
+                context.arc(0, 0, 31 * pulse, 0, Math.PI * 2);
+                context.stroke();
+                context.restore();
+
+                context.save();
+                context.rotate(time / 480);
+                context.strokeStyle = "#ffe078";
+                context.shadowColor = "#ffd452";
+                context.shadowBlur = 14;
+                context.lineWidth = 2.4;
+                context.setLineDash([9, 8]);
+                context.beginPath();
+                context.arc(0, 0, 23 * pulse, 0, Math.PI * 2);
+                context.stroke();
+                context.restore();
+
+                // Prismatic core swirl
+                const vortex = context.createRadialGradient(0, 0, 2, 0, 0, 22 * pulse);
+                vortex.addColorStop(0, "#ffffff");
+                vortex.addColorStop(0.32, "#7cf4ff");
+                vortex.addColorStop(0.7, "#b65cff");
+                vortex.addColorStop(1, "rgba(38, 16, 68, 0.9)");
+                context.fillStyle = vortex;
+                context.beginPath();
+                context.arc(0, 0, 21 * pulse, 0, Math.PI * 2);
+                context.fill();
+
+                // Animated cyan-magenta lightning arcs
+                context.strokeStyle = "#fff5d1";
+                context.lineWidth = 1.4;
+                for (let i = 0; i < 3; i += 1) {
+                    const ang = (time / 280) + i * ((Math.PI * 2) / 3);
+                    context.beginPath();
+                    context.moveTo(Math.cos(ang) * 14, Math.sin(ang) * 14);
+                    context.lineTo(Math.cos(ang + 0.35) * 28, Math.sin(ang + 0.35) * 28);
+                    context.lineTo(Math.cos(ang + 0.15) * 38, Math.sin(ang + 0.15) * 38);
+                    context.stroke();
+                }
+            } else {
+                // Dormant sealed stone ring
+                context.strokeStyle = "#6c6778";
+                context.lineWidth = 4;
+                context.beginPath();
+                context.arc(0, 0, 27, 0, Math.PI * 2);
+                context.stroke();
+                context.fillStyle = "rgba(18, 16, 26, 0.85)";
+                context.beginPath();
+                context.arc(0, 0, 23, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#b8b0c4";
+                context.font = "bold 14px Arial, sans-serif";
+                context.textAlign = "center";
+                context.textBaseline = "middle";
+                context.fillText("🔒", 0, 0);
+            }
+
+            // 10 Orbiting Sovereign Seal Crystals (reflect real Stage 1 boss kills!)
+            const totalOrbs = Math.max(10, seals.length || 10);
+            for (let i = 0; i < totalOrbs; i += 1) {
+                const orbAng = (unlocked ? time / 900 : 0) + (i * Math.PI * 2) / totalOrbs - Math.PI / 2;
+                const ox = Math.cos(orbAng) * 36;
+                const oy = Math.sin(orbAng) * 36;
+                const seal = seals[i];
+                const lit = Boolean(seal?.defeated);
+                context.save();
+                if (lit) {
+                    context.fillStyle = seal.color || "#ffe078";
+                    context.shadowColor = seal.color || "#ffe078";
+                    context.shadowBlur = 10;
+                } else {
+                    context.fillStyle = "#2d2938";
+                }
+                context.strokeStyle = lit ? "#ffffff" : "#5e576c";
+                context.lineWidth = 1;
+                context.beginPath();
+                context.arc(ox, oy, lit ? 4.2 : 3.2, 0, Math.PI * 2);
+                context.fill();
+                context.stroke();
+                context.restore();
+            }
+
+            // Gate label banner
+            context.textAlign = "center";
+            context.textBaseline = "middle";
+            context.font = "bold 10px Arial, sans-serif";
+            context.fillStyle = "rgba(12, 10, 20, 0.78)";
+            const labelText = unlocked ? "✦ STAGE 2: ECLIPSE GATE ✦" : `Eclipse Gate (${broken}/${required} Seals)`;
+            context.fillRect(-78, -60, 156, 17);
+            context.strokeStyle = unlocked ? "#ffd86b" : "#706a7c";
+            context.lineWidth = 1;
+            context.strokeRect(-78, -60, 156, 17);
+            context.fillStyle = unlocked ? "#fff2b8" : "#d8d0e0";
+            context.fillText(labelText, 0, -51.5);
+            context.restore();
+        }
+
+        function drawPortal(portal, locked, time, stage2Status = null) {
+            if (portal.gate === "stage2_eclipse") {
+                drawAdvancedStage2Portal(portal, stage2Status, time);
+                return;
+            }
             const { x, y, direction, targetMapName, gate } = portal;
             const pulse = 0.82 + (Math.sin(time / 250) + 1) * 0.11;
             const isGated = Boolean(gate);
@@ -628,6 +874,18 @@
 
         function drawEnemy(enemy, time) {
             const isBoss = Boolean(enemy.isBoss);
+            if (isBoss && window.RealmBossArt && typeof window.RealmBossArt.drawOverworldBoss === "function") {
+                window.RealmBossArt.drawOverworldBoss(context, enemy.x, enemy.y, enemy, time);
+                if (enemy.alerted) {
+                    context.save();
+                    context.fillStyle = "#ffcf56";
+                    context.font = "bold 13px Arial, sans-serif";
+                    context.textAlign = "center";
+                    context.fillText("!", enemy.x, enemy.y - 48);
+                    context.restore();
+                }
+                return;
+            }
             const bob = Math.sin(time / (isBoss ? 240 : 320) + Number(enemy.phase || 0)) * (isBoss ? 2.5 : 3.2);
             const x = enemy.x;
             const y = enemy.y - bob;
@@ -765,6 +1023,37 @@
                 context.arc(x - 9, y - 5 + hover, 3, 0, Math.PI * 2);
                 context.fill();
                 context.fillRect(x + 2, y - 9 + hover, 2.5, 2);
+            } else if (key === "hirono") {
+                // Mini Little Nowhere keepsake companion
+                context.fillStyle = "#3c4238";
+                context.beginPath();
+                context.moveTo(x - 6, y + 7 + hover);
+                context.lineTo(x - 4, y - 4 + hover);
+                context.lineTo(x + 4, y - 4 + hover);
+                context.lineTo(x + 6, y + 7 + hover);
+                context.closePath();
+                context.fill();
+                context.fillStyle = "#f2e8d5";
+                context.beginPath();
+                context.arc(x, y - 9 + hover, 6.2, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#2b2829";
+                context.beginPath();
+                context.arc(x, y - 10.5 + hover, 6.3, Math.PI, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#f2c969";
+                context.beginPath();
+                context.moveTo(x - 4, y - 15 + hover);
+                context.lineTo(x, y - 20 + hover);
+                context.lineTo(x + 4, y - 15 + hover);
+                context.closePath();
+                context.fill();
+                context.shadowColor = "#ffd166";
+                context.shadowBlur = 10;
+                context.fillStyle = "#ffe699";
+                context.beginPath();
+                context.arc(x - 9, y - 2 + hover, 2.6, 0, Math.PI * 2);
+                context.fill();
             }
             context.restore();
         }
@@ -924,8 +1213,9 @@
             layout.portals.forEach((portal) => {
                 const locked = (portal.gate === "dark_ruins" && !state.darkRuinsUnlocked) ||
                     (portal.gate === "ashen_citadel" && !state.ashenCitadelUnlocked) ||
-                    (portal.gate === "astral_sanctum" && !state.astralUnlocked);
-                drawPortal(portal, locked, time);
+                    (portal.gate === "astral_sanctum" && !state.astralUnlocked) ||
+                    (portal.gate === "stage2_eclipse" && !state.stage2Status?.unlocked);
+                drawPortal(portal, locked, time, state.stage2Status);
             });
 
             state.enemies.forEach((enemy) => drawEnemy(enemy, time));

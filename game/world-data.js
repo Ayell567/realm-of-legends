@@ -73,6 +73,7 @@
             if (Math.hypot(x - 400, y - 300) < 68) return true;
             if (Math.hypot(x - 400, y - 135) < 76) return true;
             if (mapId === 3 && Math.hypot(x - 400, y - 290) < 76) return true;
+            if (mapId === 1 && Math.hypot(x - 175, y - 175) < 88) return true; // Advanced Stage 2 Eclipse Portal plaza
 
             // Keep EVERY actual portal road segment (including angled roads like Map 2's Dark Ruins path!) clear
             const portals = Object.values(worldGraph[mapId] || {});
@@ -136,8 +137,8 @@
             if (id === 1) {
                 // Handcrafted Emerald Village hub
                 const villageTrees = [
-                    [72, 74], [190, 68], [710, 72], [742, 132],
-                    [74, 210], [110, 520], [705, 520], [168, 470]
+                    [72, 74], [710, 72], [742, 132],
+                    [74, 240], [110, 520], [705, 520], [168, 470]
                 ];
                 villageTrees.forEach(([tx, ty]) => {
                     props.push({ kind: "tree", biome: "village", x: tx, y: ty });
@@ -149,8 +150,8 @@
                     { x: forgeAnvil.x, y: forgeAnvil.y, width: forgeAnvil.width, height: forgeAnvil.height }
                 );
             } else {
-                // Procedural deterministic biome props across maps 2..54
-                const structuredBiome = ["ruins", "clockwork", "volcanic", "astral"].includes(biome);
+                // Procedural deterministic biome props across maps 2..84
+                const structuredBiome = ["ruins", "clockwork", "volcanic", "astral", "eclipse", "labyrinth", "skyforge", "porcelain", "nowhere"].includes(biome);
                 const count = structuredBiome ? 10 : 18;
 
                 for (let i = 0; i < count * 3 && props.length < count; i += 1) {
@@ -194,7 +195,7 @@
                     }
                 }
 
-                if (["ruins", "clockwork", "volcanic", "astral", "village"].includes(biome)) {
+                if (["ruins", "clockwork", "volcanic", "astral", "village", "eclipse", "labyrinth", "skyforge", "porcelain", "nowhere"].includes(biome)) {
                     torches.push(
                         { x: 155, y: 155 },
                         { x: 645, y: 155 },

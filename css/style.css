@@ -1,10 +1,13 @@
 :root {
-    --ink: #18211f;
-    --cream: #f3efe4;
-    --gold: #c99a43;
-    --gold-light: #dfc27d;
-    --green: #1f4a3d;
-    --white: #fffdf7;
+    --ink: #152A21;
+    --cream: #F5F0E4;
+    --gold: #C29B48;
+    --gold-border: #D5BF91;
+    --gold-light: #E8D5A8;
+    --green: #265643;
+    --green-hi: #3D7860;
+    --white: #FFFDF8;
+    --muted: #5E645E;
 }
 
 * {
@@ -19,10 +22,8 @@ body {
     margin: 0;
     min-width: 320px;
     color: var(--ink);
-    background:
-        radial-gradient(circle at 15% 10%, rgba(201, 154, 67, 0.08), transparent 22rem),
-        var(--cream);
-    font-family: Georgia, "Times New Roman", serif;
+    background: #FAF7F0;
+    font-family: "DM Sans", Inter, system-ui, -apple-system, sans-serif;
 }
 
 a {
@@ -35,64 +36,87 @@ a {
     min-height: 100vh;
     margin: 0 auto;
     overflow: hidden;
+    background: #FAF7F0;
 }
 
+/* Luminous Royal Ivory Header with Champagne Gold Bottom Hairline */
 .site-header {
-    height: 96px;
+    height: 92px;
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     padding: 0 5.5%;
-    border-bottom: 1px solid rgba(24, 33, 31, 0.1);
-    background: rgba(243, 239, 228, 0.92);
+    border-bottom: 1.5px solid #DCC89E;
+    background: #FCF9F3;
+    box-shadow: 0 6px 22px rgba(145, 118, 60, 0.10);
+    position: relative;
+    z-index: 10;
 }
 
 .brand {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     width: fit-content;
-    font-size: 17px;
-    letter-spacing: 0.02em;
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
+    color: #8F733B;
 }
 
 .brand strong {
-    color: var(--green);
+    color: #8F733B;
+    font-weight: 700;
 }
 
 .brand-mark {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--gold);
-    color: var(--gold);
+    width: 46px;
+    height: 46px;
+    border: 1.5px solid #CBB074;
     border-radius: 50%;
-    font-size: 22px;
+    color: #AD8A42;
+    background: radial-gradient(circle, #FFFDF9 0%, #F4ECDC 100%);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 21px;
     font-weight: 700;
+    box-shadow:
+        0 0 0 3px rgba(203, 176, 116, 0.2),
+        inset 0 0 0 2px #FFFDF9,
+        inset 0 0 0 3px rgba(194, 155, 72, 0.35),
+        0 4px 10px rgba(145, 118, 60, 0.15);
 }
 
 .main-nav {
     display: flex;
-    gap: 38px;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    gap: 34px;
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
 }
 
 .main-nav a {
     position: relative;
-    padding: 38px 0 35px;
+    padding: 36px 0 34px;
+    color: #252E29;
+    transition: color 180ms ease;
+}
+
+.main-nav a:hover,
+.main-nav a.active {
+    color: var(--ink);
 }
 
 .main-nav a::after {
     content: "";
     position: absolute;
     right: 50%;
-    bottom: 22px;
+    bottom: 24px;
     left: 50%;
     height: 2px;
     background: var(--gold);
@@ -105,27 +129,42 @@ a {
     left: 0;
 }
 
+/* Gilded Double-Rimmed Ivory Header Action Button */
 .header-action {
     justify-self: end;
-    padding: 13px 22px;
-    border: 1px solid var(--green);
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
-    font-weight: 800;
+    padding: 11px 24px;
+    border: 1.5px solid #CBB074;
+    border-radius: 9px;
+    background: linear-gradient(180deg, #FFFDF9 0%, #F5EFE2 100%);
+    color: #2B332E;
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 11.5px;
+    font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    transition: 180ms ease;
+    box-shadow:
+        0 0 0 2.5px rgba(203, 176, 116, 0.24),
+        0 6px 14px rgba(145, 118, 60, 0.14),
+        inset 0 1px 0 #FFFFFF;
+    transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
 }
 
 .header-action:hover {
-    color: var(--white);
-    background: var(--green);
+    color: var(--green);
+    border-color: var(--gold);
+    transform: translateY(-1px);
+    box-shadow:
+        0 0 0 3px rgba(194, 155, 72, 0.34),
+        0 8px 18px rgba(145, 118, 60, 0.22),
+        inset 0 1px 0 #FFFFFF;
 }
 
+/* Split Hero Section */
 .hero {
     min-height: 590px;
     display: grid;
     grid-template-columns: 49% 51%;
+    background: #FAF7F0;
 }
 
 .hero-copy {
@@ -133,136 +172,191 @@ a {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 70px 9% 60px 11%;
+    padding: 68px 8% 58px 11%;
+    background: #FAF7F0;
 }
 
 .eyebrow {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 0 0 22px;
-    color: var(--green);
-    font-family: Arial, Helvetica, sans-serif;
+    gap: 12px;
+    margin: 0 0 20px;
+    color: #9B7E42;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.18em;
+    font-weight: 700;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
 }
 
 .eyebrow span {
     width: 34px;
     height: 1px;
-    background: var(--gold);
+    background: #CBB074;
 }
 
 h1 {
-    max-width: 600px;
+    max-width: 580px;
     margin: 0;
-    font-size: clamp(60px, 6.2vw, 92px);
-    line-height: 0.92;
-    letter-spacing: -0.055em;
+    color: var(--ink);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: clamp(46px, 5vw, 68px);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
 }
 
 h1 em {
     display: block;
-    color: var(--green);
-    font-weight: 400;
+    font-style: normal;
+    font-weight: 700;
+    color: var(--gold);
 }
 
 .intro {
-    max-width: 510px;
-    margin: 28px 0 32px;
-    color: #59615e;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 17px;
+    max-width: 490px;
+    margin: 24px 0 32px;
+    color: #3D453F;
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 16px;
     line-height: 1.75;
 }
 
 .hero-actions {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 14px;
 }
 
 .button {
-    min-width: 168px;
+    min-width: 178px;
     height: 52px;
+    padding: 0 24px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 9px;
-    font-family: Arial, Helvetica, sans-serif;
+    border-radius: 9px;
+    font-family: "Cinzel", Georgia, serif;
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+    transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, background 160ms ease, color 160ms ease;
 }
 
+/* Signature Gilded Double-Rimmed Emerald Gem Primary Button */
 .button-primary {
-    color: var(--white);
-    background: var(--green);
-    box-shadow: 0 12px 30px rgba(31, 74, 61, 0.15);
+    color: #FFFFFF;
+    border: 2px solid #D4B46A;
+    background: linear-gradient(180deg, #3D7860 0%, #275744 54%, #1D4535 100%);
+    box-shadow:
+        0 0 0 3px rgba(226, 201, 140, 0.42),
+        0 10px 22px rgba(145, 118, 60, 0.28),
+        inset 0 0 0 1.5px rgba(247, 229, 178, 0.55),
+        inset 0 1px 2px rgba(255, 255, 255, 0.4);
 }
 
 .button-primary:hover {
-    background: #16372d;
+    transform: translateY(-2px);
+    background: linear-gradient(180deg, #47896E 0%, #2D654F 54%, #214F3D 100%);
+    border-color: #E2C57E;
+    box-shadow:
+        0 0 0 3.5px rgba(226, 201, 140, 0.58),
+        0 14px 26px rgba(145, 118, 60, 0.36),
+        inset 0 0 0 1.5px rgba(255, 240, 198, 0.7),
+        inset 0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
+/* Gilded Ivory Secondary Button */
 .button-secondary {
-    border: 1px solid rgba(24, 33, 31, 0.22);
+    color: #2D3530;
+    border: 1.5px solid #DCD0B6;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #FFFDF9 0%, #F5EFE2 100%);
+    box-shadow:
+        0 0 0 2px rgba(212, 190, 144, 0.18),
+        0 5px 14px rgba(148, 122, 68, 0.12),
+        inset 0 1px 0 #FFFFFF;
+}
+
+.button-secondary:hover {
+    color: var(--green);
+    border-color: var(--gold);
+    transform: translateY(-2px);
+    box-shadow:
+        0 0 0 2.5px rgba(194, 155, 72, 0.28),
+        0 8px 18px rgba(148, 122, 68, 0.2),
+        inset 0 1px 0 #FFFFFF;
 }
 
 .hero-stats {
     display: flex;
-    gap: 44px;
+    gap: 32px;
     margin-top: 42px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(194, 155, 72, 0.25);
 }
 
 .hero-stats div {
     display: grid;
+    padding-right: 32px;
+    border-right: 1px solid rgba(194, 155, 72, 0.24);
+}
+
+.hero-stats div:last-child {
+    padding-right: 0;
+    border-right: 0;
 }
 
 .hero-stats strong {
-    color: var(--green);
-    font-size: 21px;
+    color: var(--gold);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 26px;
+    font-weight: 700;
 }
 
 .hero-stats span {
     margin-top: 4px;
-    color: #7a807d;
-    font-family: Arial, Helvetica, sans-serif;
+    color: var(--muted);
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 10px;
-    letter-spacing: 0.12em;
+    font-weight: 600;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
 }
 
+/* Right Sunlit Champagne-Parchment Hero Illustration Panel */
 .hero-art {
     position: relative;
     min-height: 590px;
     overflow: hidden;
-    background:
-        linear-gradient(145deg, rgba(255, 253, 247, 0.15), transparent 48%),
-        linear-gradient(145deg, #d9cba8 0%, #b9b08c 48%, #8b9774 100%);
-    clip-path: ellipse(78% 82% at 63% 48%);
+    border-left: 1px solid rgba(194, 155, 72, 0.25);
+    background: linear-gradient(155deg, #F5EFE2 0%, #EDE4D1 100%);
+    box-shadow: inset 16px 0 30px -14px rgba(138, 112, 58, 0.14);
 }
 
 .hero-art::before {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: 1;
+    pointer-events: none;
     background:
-        linear-gradient(90deg, rgba(243, 239, 228, 0.7), transparent 20%),
-        repeating-linear-gradient(90deg, transparent 0 54px, rgba(255, 255, 255, 0.025) 55px 56px);
+        conic-gradient(from 195deg at 76% 24%, transparent 0deg, rgba(255, 240, 195, 0.42) 18deg, transparent 34deg, rgba(255, 244, 210, 0.34) 56deg, transparent 78deg),
+        linear-gradient(90deg, rgba(250, 247, 240, 0.45), transparent 22%);
 }
 
 .sun {
     position: absolute;
-    top: 18%;
-    right: 15%;
-    width: 180px;
-    height: 180px;
+    top: 14%;
+    right: 12%;
+    width: 210px;
+    height: 210px;
     border-radius: 50%;
-    background: rgba(251, 226, 156, 0.75);
-    box-shadow: 0 0 80px rgba(251, 226, 156, 0.35);
+    background: radial-gradient(circle, #FCE5A2 0%, #F0CA70 62%, rgba(240, 202, 112, 0) 100%);
+    box-shadow: 0 0 90px rgba(235, 194, 98, 0.55);
 }
 
 .mountains {
@@ -270,122 +364,132 @@ h1 em {
     right: -10%;
     bottom: -5%;
     left: -5%;
+    z-index: 2;
     clip-path: polygon(0 78%, 12% 59%, 23% 75%, 38% 36%, 52% 68%, 66% 43%, 78% 65%, 89% 38%, 100% 58%, 100% 100%, 0 100%);
 }
 
 .mountains-back {
-    height: 58%;
-    background: #7c866a;
-    opacity: 0.55;
+    height: 54%;
+    background: rgba(255, 253, 248, 0.72);
 }
 
 .mountains-front {
-    height: 42%;
-    background: #35483c;
+    height: 38%;
+    background: rgba(236, 228, 210, 0.85);
     clip-path: polygon(0 72%, 10% 55%, 23% 68%, 37% 38%, 49% 69%, 64% 48%, 78% 64%, 91% 35%, 100% 55%, 100% 100%, 0 100%);
 }
 
 .hero-silhouette {
     position: absolute;
+    z-index: 3;
     bottom: 0;
-    left: 43%;
+    left: 44%;
     width: 190px;
-    height: 440px;
-    filter: drop-shadow(16px 20px 18px rgba(29, 43, 35, 0.28));
+    height: 430px;
+    filter: drop-shadow(0 18px 28px rgba(105, 86, 48, 0.2));
 }
 
 .cape {
     position: absolute;
     z-index: 1;
-    bottom: 35px;
-    left: 35px;
-    width: 145px;
-    height: 315px;
-    border-radius: 80% 20% 55% 10%;
-    background: linear-gradient(100deg, #1a2d27 10%, #405447 100%);
-    transform: rotate(-8deg);
+    bottom: 24px;
+    left: 38px;
+    width: 140px;
+    height: 310px;
+    border-radius: 75% 25% 48% 12%;
+    background: linear-gradient(105deg, #162C23 12%, #2B5443 100%);
+    transform: rotate(-6deg);
 }
 
 .head {
     position: absolute;
     z-index: 3;
-    top: 30px;
-    left: 82px;
-    width: 63px;
+    top: 32px;
+    left: 80px;
+    width: 64px;
     height: 78px;
     border-radius: 48% 48% 42% 42%;
-    background: #29372f;
+    background: #162C23;
 }
 
 .head::after {
     content: "";
     position: absolute;
-    top: 15px;
-    right: -8px;
+    top: 18px;
+    right: -6px;
     width: 38px;
-    height: 18px;
+    height: 17px;
     border-radius: 50%;
-    background: #d3b789;
-    transform: rotate(-18deg);
+    background: linear-gradient(135deg, #F0CE75, #C79E48);
+    transform: rotate(-16deg);
 }
 
 .body {
     position: absolute;
     z-index: 2;
-    bottom: 50px;
-    left: 55px;
-    width: 104px;
-    height: 245px;
+    bottom: 42px;
+    left: 56px;
+    width: 102px;
+    height: 248px;
     border-radius: 48% 48% 10% 10%;
-    background: linear-gradient(90deg, #1b2c25 0 25%, #52614e 26% 68%, #26382f 69%);
+    background: linear-gradient(90deg, #214335 0 34%, #F7F4EC 34% 66%, #2B5443 66% 100%);
 }
 
 .sword {
     position: absolute;
     z-index: 4;
-    top: 178px;
-    right: -48px;
-    width: 8px;
+    top: 176px;
+    right: -46px;
+    width: 9px;
     height: 205px;
-    background: linear-gradient(90deg, #7d857f, #e7dba9 48%, #737970);
-    transform: rotate(31deg);
+    border: 1.5px solid #C8A55A;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #F7F2E5, #FFFFFF 50%, #EFE6D1);
+    transform: rotate(30deg);
     transform-origin: bottom;
 }
 
 .sword::before {
     content: "";
     position: absolute;
-    right: -19px;
+    right: -20px;
     bottom: 32px;
-    width: 46px;
+    width: 48px;
     height: 8px;
-    background: #8a7041;
+    border-radius: 2px;
+    background: #C29B48;
 }
 
 .shield {
     position: absolute;
     z-index: 5;
-    bottom: 92px;
-    left: 2px;
+    bottom: 88px;
+    left: 0;
     width: 82px;
-    height: 112px;
-    border: 7px solid #a17a3c;
-    border-radius: 48% 48% 55% 55%;
-    background: #31483b;
+    height: 108px;
+    border: 6px solid #D5B872;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #3E735D, #22493A);
+    box-shadow: 0 8px 18px rgba(40, 56, 46, 0.22);
 }
 
 .floating-card {
     position: absolute;
-    right: 7%;
-    bottom: 12%;
+    z-index: 6;
+    right: 6%;
+    bottom: 9%;
     display: flex;
     align-items: center;
     gap: 12px;
-    min-width: 180px;
-    padding: 13px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: var(--white);
-    background: rgba(24, 33, 31, 0.75);
+    min-width: 196px;
+    padding: 13px 18px;
+    border: 1px solid #D2BC8E;
+    border-radius: 9px;
+    color: var(--ink);
+    background: rgba(252, 249, 242, 0.95);
+    box-shadow:
+        0 0 0 2px rgba(210, 188, 142, 0.2),
+        0 10px 26px rgba(140, 114, 58, 0.14);
     backdrop-filter: blur(8px);
 }
 
@@ -394,34 +498,46 @@ h1 em {
 }
 
 .floating-card small {
-    color: #c7cdbd;
-    font-family: Arial, Helvetica, sans-serif;
+    color: #8F784B;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 9px;
-    letter-spacing: 0.08em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
 }
 
 .floating-card strong {
     margin-top: 3px;
-    font-family: Arial, Helvetica, sans-serif;
+    color: var(--ink);
+    font-family: "Cinzel", Georgia, serif;
     font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
 }
 
 .status-dot {
-    width: 8px;
-    height: 8px;
+    width: 9px;
+    height: 9px;
     border-radius: 50%;
-    background: #90c58d;
-    box-shadow: 0 0 12px #90c58d;
+    background: #479B73;
+    box-shadow: 0 0 0 3px rgba(71, 155, 115, 0.2), 0 0 12px rgba(71, 155, 115, 0.65);
 }
 
+/* Feature Strip */
 .feature-strip {
-    min-height: 130px;
+    min-height: 128px;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     align-items: center;
-    margin: 0 5.5%;
-    border-top: 1px solid rgba(24, 33, 31, 0.1);
+    margin: 32px 5.5% 0;
+    padding: 10px 0;
+    border: 1px solid #DFCFAF;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EC 100%);
+    box-shadow:
+        0 0 0 3px rgba(223, 207, 175, 0.16),
+        0 12px 28px rgba(145, 118, 60, 0.08),
+        inset 0 1px 0 #FFFFFF;
 }
 
 .feature-strip article {
@@ -430,7 +546,7 @@ h1 em {
     gap: 16px;
     min-height: 72px;
     padding: 0 10%;
-    border-right: 1px solid rgba(24, 33, 31, 0.1);
+    border-right: 1px solid rgba(194, 155, 72, 0.25);
 }
 
 .feature-strip article:last-child {
@@ -443,82 +559,149 @@ h1 em {
     width: 48px;
     height: 48px;
     flex: 0 0 48px;
-    border: 1px solid rgba(201, 154, 67, 0.55);
+    border: 1.5px solid #CBB074;
     border-radius: 50%;
-    color: var(--gold);
-    font-size: 20px;
+    color: #AD8A42;
+    background: radial-gradient(circle, #FFFDF9 0%, #F4ECDC 100%);
+    font-size: 19px;
+    box-shadow:
+        0 0 0 2px rgba(203, 176, 116, 0.16),
+        inset 0 0 0 2px #FFFFFF;
 }
 
 .feature-strip h2 {
     margin: 0 0 5px;
-    font-size: 16px;
+    color: var(--ink);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 15.5px;
+    font-weight: 700;
 }
 
 .feature-strip p {
     margin: 0;
-    color: #7a807d;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
+    color: var(--muted);
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 12.5px;
+    line-height: 1.5;
 }
 
+/* Content Sections & Difficulty-Coded Region Cards */
 .content-section {
     min-height: 220px;
-    padding: 70px 5.5%;
+    padding: 66px 5.5%;
 }
 
 .content-section h2 {
-    max-width: 600px;
+    max-width: 680px;
     margin: 0;
-    font-size: 44px;
+    color: var(--ink);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: clamp(28px, 3.4vw, 40px);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
 }
 
 .realm-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 18px;
-    margin-top: 34px;
+    margin-top: 32px;
 }
 
 .realm-card {
-    padding: 24px 22px;
-    border: 1px solid rgba(24, 33, 31, 0.12);
-    background: rgba(255, 253, 247, 0.85);
-    transition: transform 160ms ease, border-color 160ms ease;
+    padding: 26px 22px 24px;
+    border: 1px solid #DFCFAF;
+    border-top-width: 3px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EC 100%);
+    box-shadow:
+        0 10px 26px rgba(145, 118, 60, 0.08),
+        inset 0 1px 0 #FFFFFF;
+    transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .realm-card:hover {
     border-color: var(--gold);
-    transform: translateY(-2px);
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(145, 118, 60, 0.16);
 }
 
 .realm-tier {
     display: inline-block;
-    margin-bottom: 10px;
-    color: var(--gold);
-    font-family: Arial, Helvetica, sans-serif;
+    margin-bottom: 12px;
+    padding: 4px 10px;
+    border: 1px solid #D4BC8B;
+    border-radius: 4px;
+    background: #F7EFE0;
+    color: #957431;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
+    font-weight: 700;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
+}
+
+.realm-card.realm-safe {
+    border-top-color: #2E6F4E;
+}
+.realm-card.realm-safe .realm-tier {
+    background: rgba(46, 111, 78, 0.1);
+    border-color: rgba(46, 111, 78, 0.35);
+    color: #225E41;
+}
+
+.realm-card.realm-normal {
+    border-top-color: #C29B48;
+}
+.realm-card.realm-normal .realm-tier {
+    background: rgba(194, 155, 72, 0.14);
+    border-color: rgba(194, 155, 72, 0.45);
+    color: #8E6C24;
+}
+
+.realm-card.realm-hard {
+    border-top-color: #86619C;
+}
+.realm-card.realm-hard .realm-tier {
+    background: rgba(134, 97, 156, 0.12);
+    border-color: rgba(134, 97, 156, 0.38);
+    color: #6B4482;
+}
+
+.realm-card.realm-nightmare {
+    border-top-color: #B54434;
+}
+.realm-card.realm-nightmare .realm-tier {
+    background: rgba(181, 68, 52, 0.12);
+    border-color: rgba(181, 68, 52, 0.4);
+    color: #9E3223;
 }
 
 .realm-card h3 {
     margin: 0 0 10px;
-    color: var(--green);
-    font-size: 20px;
+    color: var(--ink);
+    font-family: "Cinzel", Georgia, serif;
+    font-size: 19px;
+    font-weight: 700;
 }
 
 .realm-card p {
     margin: 0;
-    color: #59615e;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    line-height: 1.6;
+    color: #4D554F;
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.62;
 }
 
+.realm-card em {
+    color: var(--green);
+}
+
+/* Controls & Tactile Ivory-Gold Keycaps */
 .controls-section {
-    padding-top: 10px;
-    padding-bottom: 80px;
+    padding-top: 8px;
+    padding-bottom: 76px;
 }
 
 .landing-controls {
@@ -530,25 +713,87 @@ h1 em {
 
 .landing-controls > div {
     display: grid;
-    gap: 8px;
-    padding: 18px;
-    border: 1px solid rgba(24, 33, 31, 0.12);
-    background: rgba(255, 253, 247, 0.65);
-    font-family: Arial, Helvetica, sans-serif;
+    gap: 12px;
+    padding: 20px 18px;
+    border: 1px solid #DFCFAF;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EC 100%);
+    color: #4D554F;
+    font-family: "DM Sans", Inter, sans-serif;
     font-size: 13px;
-    color: #59615e;
+    box-shadow: 0 8px 20px rgba(145, 118, 60, 0.07);
 }
 
 .landing-controls kbd {
     width: fit-content;
-    padding: 5px 9px;
-    border: 1px solid rgba(201, 154, 67, 0.65);
+    padding: 6px 12px;
+    border: 1px solid #D2BC8E;
+    border-bottom: 3px solid #B89B62;
+    border-radius: 6px;
+    color: #1E4636;
+    background: linear-gradient(180deg, #FFFFFF, #F2EBD9);
+    font-family: "DM Sans", ui-monospace, SFMono-Regular, monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    box-shadow: 0 3px 6px rgba(145, 118, 60, 0.14);
+}
+
+/* Logout Notification Banner */
+.status-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 18px 5.5% 0;
+    padding: 13px 18px;
+    border: 1px solid #D5BF91;
+    border-left: 4px solid #2E6F4E;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FBF6EB 100%);
+    color: var(--ink);
+    font-family: "DM Sans", Inter, sans-serif;
+    font-size: 13.5px;
+    box-shadow: 0 8px 22px rgba(145, 118, 60, 0.1);
+}
+
+.status-banner[hidden] {
+    display: none;
+}
+
+.status-banner-content {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.status-banner-link {
     color: var(--green);
-    background: var(--white);
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.status-banner-close {
+    width: 30px;
+    height: 30px;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    border: 1px solid #D5BF91;
+    border-radius: 6px;
+    background: #FFFDF9;
+    color: #7A7567;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    transition: 160ms ease;
+}
+
+.status-banner-close:hover {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(46, 111, 78, 0.08);
 }
 
 @media (max-width: 900px) {
@@ -556,6 +801,7 @@ h1 em {
     .landing-controls {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
     .site-header {
         grid-template-columns: 1fr auto;
     }
@@ -573,7 +819,7 @@ h1 em {
     }
 
     h1 {
-        font-size: clamp(54px, 9vw, 76px);
+        font-size: clamp(38px, 7vw, 56px);
     }
 
     .hero-silhouette {
@@ -598,10 +844,11 @@ h1 em {
     .brand-mark {
         width: 38px;
         height: 38px;
+        font-size: 17px;
     }
 
     .header-action {
-        padding: 11px 13px;
+        padding: 9px 14px;
         font-size: 10px;
     }
 
@@ -610,12 +857,12 @@ h1 em {
     }
 
     .hero-copy {
-        min-height: 520px;
-        padding: 55px 24px 45px;
+        min-height: 460px;
+        padding: 48px 24px 40px;
     }
 
     h1 {
-        font-size: clamp(56px, 18vw, 74px);
+        font-size: clamp(36px, 12vw, 52px);
     }
 
     .hero-actions {
@@ -631,26 +878,31 @@ h1 em {
         gap: 12px;
     }
 
+    .hero-stats div {
+        padding-right: 12px;
+    }
+
     .hero-art {
-        min-height: 430px;
-        clip-path: none;
+        min-height: 390px;
+        border-left: 0;
+        border-top: 1px solid rgba(194, 155, 72, 0.25);
     }
 
     .hero-silhouette {
-        left: 37%;
+        left: 34%;
         transform: scale(0.82);
         transform-origin: bottom;
     }
 
     .feature-strip {
         grid-template-columns: 1fr;
-        margin: 0 24px;
-        padding: 20px 0;
+        margin: 24px 20px 0;
+        padding: 12px 0;
     }
 
     .feature-strip article {
         border-right: 0;
-        border-bottom: 1px solid rgba(24, 33, 31, 0.1);
+        border-bottom: 1px solid rgba(194, 155, 72, 0.2);
     }
 
     .feature-strip article:last-child {
@@ -663,60 +915,6 @@ h1 em {
     }
 
     .status-banner {
-        margin: 12px 24px 0;
+        margin: 14px 20px 0;
     }
-}
-
-.status-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin: 16px 5.5% 0;
-    padding: 13px 18px;
-    border: 1px solid rgba(31, 74, 61, 0.18);
-    border-left: 4px solid var(--green);
-    background: rgba(255, 253, 247, 0.94);
-    color: var(--ink);
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    box-shadow: 0 10px 28px rgba(24, 33, 31, 0.06);
-}
-
-.status-banner[hidden] {
-    display: none;
-}
-
-.status-banner-content {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
-.status-banner-link {
-    color: var(--green);
-    font-weight: 800;
-    text-decoration: underline;
-}
-
-.status-banner-close {
-    width: 30px;
-    height: 30px;
-    display: inline-grid;
-    place-items: center;
-    flex: 0 0 auto;
-    border: 1px solid rgba(24, 33, 31, 0.16);
-    background: transparent;
-    color: #59615e;
-    font-size: 18px;
-    line-height: 1;
-    cursor: pointer;
-    transition: 160ms ease;
-}
-
-.status-banner-close:hover {
-    border-color: var(--green);
-    color: var(--green);
-    background: rgba(31, 74, 61, 0.06);
 }

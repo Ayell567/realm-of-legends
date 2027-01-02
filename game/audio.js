@@ -104,6 +104,12 @@
         talent: [
             { frequency: 523, duration: 0.1, delay: 0, type: "triangle", volume: 0.04 },
             { frequency: 784, duration: 0.18, delay: 0.09, type: "sine", volume: 0.045 }
+        ],
+        warp: [
+            { frequency: 220, duration: 0.18, delay: 0, type: "sine", volume: 0.05 },
+            { frequency: 330, duration: 0.22, delay: 0.08, type: "triangle", volume: 0.05 },
+            { frequency: 523, duration: 0.26, delay: 0.16, type: "sine", volume: 0.06 },
+            { frequency: 784, duration: 0.42, delay: 0.25, type: "sine", volume: 0.055 }
         ]
     };
 
@@ -147,6 +153,30 @@
             volume: 0.013,
             notes: [329.6, 440.0, 523.3, 659.3, 587.3, 493.9, 440.0, 392.0],
             bass: [164.8, 130.8, 146.8, 123.5, 164.8, 146.8, 110.0, 123.5]
+        },
+        eclipse: {
+            tempoMs: 420,
+            wave: "triangle",
+            bassWave: "sine",
+            volume: 0.014,
+            notes: [246.9, 311.1, 369.9, 493.9, 415.3, 369.9, 311.1, 246.9],
+            bass: [123.5, 123.5, 98.0, 98.0, 110.0, 110.0, 123.5, 98.0]
+        },
+        porcelain: {
+            tempoMs: 380,
+            wave: "sine",
+            bassWave: "sine",
+            volume: 0.014,
+            notes: [523.3, 493.9, 440.0, 392.0, 440.0, 523.3, 659.3, 587.3],
+            bass: [130.8, 110.0, 146.8, 130.8, 110.0, 130.8, 164.8, 146.8]
+        },
+        nowhere: {
+            tempoMs: 560,
+            wave: "sine",
+            bassWave: "triangle",
+            volume: 0.015,
+            notes: [392.0, 349.2, 329.6, 261.6, 293.7, 329.6, 246.9, 261.6],
+            bass: [130.8, 130.8, 110.0, 110.0, 87.3, 87.3, 98.0, 130.8]
         }
     };
 

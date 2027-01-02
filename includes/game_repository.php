@@ -21,11 +21,11 @@ function gameIsEquipmentType(string $type): bool
 }
 
 /**
- * Computes effective stats for an item given upgrade level (+0..+10) and rarity multiplier.
+ * Computes effective stats for an item given upgrade level (+0..+15) and rarity multiplier.
  */
 function gameItemEffectiveStats(array $item, int $upgradeLevel = 0, string $rarity = 'common'): array
 {
-    $level = max(0, min(10, $upgradeLevel));
+    $level = max(0, min(15, $upgradeLevel));
     $tier = max(1, (int) ($item['tier'] ?? 1));
     $type = (string) ($item['type'] ?? '');
 
@@ -34,21 +34,23 @@ function gameItemEffectiveStats(array $item, int $upgradeLevel = 0, string $rari
     $hp = (int) ($item['hp_bonus'] ?? 0);
 
     if ($level > 0 && gameIsEquipmentType($type)) {
+        // Extra transcendent scaling per rank beyond +10
+        $transcendentRanks = max(0, $level - 10);
         if ($type === 'weapon') {
-            $attack += $level * (2 + $tier);
+            $attack += $level * (2 + $tier) + ($transcendentRanks * (4 + $tier));
             if ($defence > 0) {
-                $defence += (int) floor($level * 0.75);
+                $defence += (int) floor($level * 0.75) + $transcendentRanks;
             }
         } elseif ($type === 'shield') {
-            $defence += $level * (2 + $tier);
-            $hp += $level * (4 * $tier);
+            $defence += $level * (2 + $tier) + ($transcendentRanks * (3 + $tier));
+            $hp += $level * (4 * $tier) + ($transcendentRanks * 10 * $tier);
         } elseif ($type === 'armor') {
-            $defence += $level * (1 + $tier);
-            $hp += $level * (8 + 4 * $tier);
+            $defence += $level * (1 + $tier) + ($transcendentRanks * (2 + $tier));
+            $hp += $level * (8 + 4 * $tier) + ($transcendentRanks * (20 + 8 * $tier));
         } elseif ($type === 'relic') {
-            $attack += $level * (1 + $tier);
-            $defence += $level * (1 + (int) floor($tier / 2));
-            $hp += $level * (5 * $tier);
+            $attack += $level * (1 + $tier) + ($transcendentRanks * (2 + $tier));
+            $defence += $level * (1 + (int) floor($tier / 2)) + ($transcendentRanks * (1 + $tier));
+            $hp += $level * (5 * $tier) + ($transcendentRanks * 12 * $tier);
         }
     }
 
@@ -74,10 +76,14 @@ function gameItemUpgradeCost(array $item, int $currentLevel, int $masterSmithRan
     $basePrice = max(20, (int) ($item['price'] ?? 25));
 
     $discount = max(0.5, 1.0 - ($masterSmithRank * 0.10));
-    $goldCost = max(10, (int) round((($basePrice * 0.55 + $tier * 18) * $nextLevel) * $discount));
-    $materialId = ($nextLevel >= 4 && !empty($item['upgrade_material_id']))
-        ? (int) $item['upgrade_material_id']
-        : null;
+    $transcendentMult = $nextLevel >= 11 ? (1.35 + ($nextLevel - 11) * 0.18) : 1.0;
+    $goldCost = max(10, (int) round((($basePrice * 0.55 + $tier * 18) * $nextLevel * $transcendentMult) * $discount));
+    $materialId = null;
+    if ($nextLevel >= 11) {
+        $materialId = !empty($item['upgrade_material_id']) ? (int) $item['upgrade_material_id'] : 35;
+    } elseif ($nextLevel >= 4 && !empty($item['upgrade_material_id'])) {
+        $materialId = (int) $item['upgrade_material_id'];
+    }
     $materialQty = $materialId !== null ? max(1, (int) ceil(($nextLevel - 2) / 2)) : 0;
 
     return [
@@ -85,6 +91,56 @@ function gameItemUpgradeCost(array $item, int $currentLevel, int $masterSmithRan
         'goldCost' => $goldCost,
         'materialId' => $materialId,
         'materialQty' => $materialQty,
+    ];
+}
+
+/**
+ * Checks whether all 10 Stage 1 Bosses have been defeated to unlock Stage 2: Eclipse Gate.
+ */
+function gameStage2SealStatus(array $allMonsters, array $mapsById, array $defeatedIds): array
+{
+    $bossIds = worldStage1BossIds();
+    $sealColors = [
+        2  => '#8be067',
+        16 => '#59b86c',
+        3  => '#9e8cff',
+        6  => '#c78cff',
+        22 => '#7ce0ff',
+        26 => '#ffd05c',
+        30 => '#6ee88e',
+        34 => '#f5b858',
+        9  => '#ff7847',
+        40 => '#d4aaff',
+    ];
+    $monstersById = [];
+    foreach ($allMonsters as $m) {
+        $monstersById[(int) $m['id']] = $m;
+    }
+
+    $seals = [];
+    $broken = 0;
+    foreach ($bossIds as $bid) {
+        $m = $monstersById[$bid] ?? null;
+        if (!$m) continue;
+        $map = $mapsById[(int) ($m['mapId'] ?? 1)] ?? null;
+        $defeated = in_array($bid, $defeatedIds, true);
+        if ($defeated) $broken++;
+        $seals[] = [
+            'monsterId' => $bid,
+            'name' => $m['name'],
+            'mapName' => $map['name'] ?? 'Stage 1',
+            'region' => $map['region'] ?? 'Stage 1',
+            'defeated' => $defeated,
+            'color' => $sealColors[$bid] ?? '#e5cf82',
+        ];
+    }
+
+    $required = count($seals);
+    return [
+        'requiredCount' => $required,
+        'brokenCount' => $broken,
+        'unlocked' => $required > 0 && $broken >= $required,
+        'seals' => $seals,
     ];
 }
 
@@ -277,6 +333,8 @@ function gameLoadPlayer(PDO $pdo, int $userId, bool $forUpdate = false): ?array
         $dropBonusPct += 15;
     } elseif ($activeCompanion === 'drake') {
         $bonusAtk += 6;
+    } elseif ($activeCompanion === 'hirono') {
+        $goldBonusPct += 20;
     }
 
     $scaledBaseHp = (int) round((int) $player['base_max_hp'] * (float) $classDef['hpMultiplier']);
@@ -287,8 +345,14 @@ function gameLoadPlayer(PDO $pdo, int $userId, bool $forUpdate = false): ?array
 
     $player['hero_class'] = $classKey;
     $player['class_name'] = $classDef['name'];
-    $player['attack'] = (int) $player['base_attack'] + $bonusAtk;
-    $player['defence'] = (int) $player['base_defence'] + $bonusDef;
+    $rawTotalAtk = (int) $player['base_attack'] + $bonusAtk;
+    $rawTotalDef = (int) $player['base_defence'] + $bonusDef;
+    if ($activeCompanion === 'hirono') {
+        $rawTotalAtk = (int) round($rawTotalAtk * 1.15);
+        $rawTotalDef = (int) round($rawTotalDef * 1.15);
+    }
+    $player['attack'] = $rawTotalAtk;
+    $player['defence'] = $rawTotalDef;
     $player['max_hp'] = max(1, $scaledBaseHp + $bonusHp);
     $player['hp'] = min((int) $player['max_hp'], max(0, (int) $player['hp']));
     $player['max_mp'] = max(20, $scaledBaseMp + $bonusMp);
@@ -322,9 +386,12 @@ function gameSyncCompanions(PDO $pdo, array $player, array $discoveries, array $
     if ($level >= 9 || count($solvedPuzzles) >= 2) {
         $unlocks[] = 'owl';
     }
-    $bossIds = [2, 3, 6, 9, 16, 22, 26, 30, 34, 40];
+    $bossIds = worldStage1BossIds();
     if ($level >= 12 || count(array_intersect($bossIds, $defeatedIds)) >= 2) {
         $unlocks[] = 'drake';
+    }
+    if (in_array(72, $defeatedIds, true)) {
+        $unlocks[] = 'hirono';
     }
 
     $ins = $pdo->prepare(
@@ -400,8 +467,9 @@ function gameSyncAchievements(
         }
     }
 
-    $bossIds = [2, 3, 6, 9, 16, 22, 26, 30, 34, 40];
+    $bossIds = worldStage1BossIds();
     $bossKills = count(array_intersect($bossIds, $defeatedIds));
+    $stage2Unlocked = ($bossKills >= count($bossIds));
 
     $earned = [];
     if (count($defeatedIds) >= 1) $earned[] = 'first_victory';
@@ -410,14 +478,20 @@ function gameSyncAchievements(
     if ($level >= 25) $earned[] = 'level_25';
     if (count($discoveries) >= 15) $earned[] = 'explorer_15';
     if (count($discoveries) >= 54) $earned[] = 'explorer_54';
+    if (count($discoveries) >= 84) $earned[] = 'explorer_84';
     if (count($solvedPuzzles) >= 3) $earned[] = 'puzzle_3';
     if (count($solvedPuzzles) >= 10) $earned[] = 'puzzle_10';
     if ($maxForge >= 5) $earned[] = 'forge_5';
     if ($maxForge >= 10) $earned[] = 'forge_10';
+    if ($maxForge >= 15) $earned[] = 'forge_15';
     if ($hasLegendary) $earned[] = 'legendary_gear';
     if ($bossKills >= 3) $earned[] = 'boss_slayer_3';
     if (in_array(9, $defeatedIds, true)) $earned[] = 'regent_slayer';
     if (in_array(40, $defeatedIds, true)) $earned[] = 'archon_slayer';
+    if ($stage2Unlocked) $earned[] = 'stage2_unlocked';
+    if (in_array(52, $defeatedIds, true) && in_array(58, $defeatedIds, true)) $earned[] = 'jester_kraken_slayer';
+    if (in_array(70, $defeatedIds, true)) $earned[] = 'porcelain_slayer';
+    if (in_array(72, $defeatedIds, true)) $earned[] = 'nowhere_sovereign';
     if ($rift >= 5) $earned[] = 'rift_5';
     if ($rift >= 15) $earned[] = 'rift_15';
 
@@ -677,7 +751,7 @@ function gameLoadInventory(PDO $pdo, int $characterId): array
             $eff = gameItemEffectiveStats($item, $upgradeLevel, $rarity);
             $upgrade = null;
 
-            if ($isEquip && $upgradeLevel < 10) {
+            if ($isEquip && $upgradeLevel < 15) {
                 $cost = gameItemUpgradeCost($item, $upgradeLevel, $masterSmithRank);
                 $nextEff = gameItemEffectiveStats($item, $upgradeLevel + 1, $rarity);
                 $matId = $cost['materialId'];
@@ -723,7 +797,7 @@ function gameLoadInventory(PDO $pdo, int $characterId): array
                 'quantity' => $isEquip ? 1 : (int) $item['quantity'],
                 'isEquipped' => (bool) $item['is_equipped'],
                 'upgradeLevel' => $upgradeLevel,
-                'maxUpgradeLevel' => 10,
+                'maxUpgradeLevel' => 15,
                 'upgrade' => $upgrade,
             ];
         },
@@ -788,7 +862,7 @@ function gameGrantInventoryItem(PDO $pdo, int $characterId, int $itemId, int $am
 
     if ($ownedRow) {
         if ($isEquip && (int) $ownedRow['quantity'] >= 1) {
-            $newUpgrade = min(10, (int) $ownedRow['upgrade_level'] + 1);
+            $newUpgrade = min(15, (int) $ownedRow['upgrade_level'] + 1);
             $upd = $pdo->prepare('UPDATE inventory SET quantity = 1, upgrade_level = :lvl WHERE id = :id');
             $upd->execute(['lvl' => $newUpgrade, 'id' => $ownedRow['id']]);
             return;

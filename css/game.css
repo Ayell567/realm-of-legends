@@ -786,6 +786,8 @@
 
 .item-card {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     padding: 13px;
     border: 1px solid rgba(201, 154, 67, 0.22);
     background: rgba(12, 19, 15, 0.58);
@@ -800,7 +802,7 @@
 
 .item-card > p {
     min-height: 31px;
-    margin: 7px 0;
+    margin: 7px 0 12px;
     color: #bdb49f;
     font-size: 10px;
     line-height: 1.45;
@@ -813,13 +815,22 @@
     font-size: 10px;
 }
 
+.item-card > .item-action {
+    margin-top: auto;
+    align-self: flex-start;
+}
+
 .item-card-footer,
 .inventory-item-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-top: 11px;
+}
+
+.item-card-footer {
+    margin-top: auto;
+    padding-top: 11px;
 }
 
 .item-card-footer > strong {
@@ -1830,4 +1841,119 @@
     .inventory-items {
         grid-template-columns: 1fr;
     }
+}
+
+
+/* Stage 2 Boss Portrait, Seal Checklist & Grand Victory */
+.boss-portrait-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0 auto 10px;
+}
+
+.boss-portrait-wrap[hidden] {
+    display: none;
+}
+
+#battle-boss-portrait {
+    width: 118px;
+    height: 118px;
+    border: 2px solid #e0bc63;
+    border-radius: 6px;
+    background: #14101d;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(224, 188, 99, 0.25);
+}
+
+.boss-phase-badge {
+    margin-top: -10px;
+    padding: 3px 10px;
+    border: 1px solid rgba(255, 214, 102, 0.65);
+    background: rgba(24, 18, 36, 0.94);
+    color: #ffe9a8;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.boss-phase-badge[hidden] {
+    display: none;
+}
+
+.boss-phase-badge.phase-2 {
+    border-color: #f59c42;
+    background: rgba(78, 34, 16, 0.95);
+    color: #ffd59e;
+}
+
+.boss-phase-badge.phase-3 {
+    border-color: #ffe899;
+    background: linear-gradient(135deg, #694b16, #30244a);
+    color: #fff5cc;
+    box-shadow: 0 0 12px rgba(255, 224, 130, 0.55);
+}
+
+.seal-checklist-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-height: 330px;
+    overflow-y: auto;
+}
+
+.seal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid rgba(160, 152, 178, 0.25);
+    background: rgba(14, 14, 22, 0.65);
+    font-size: 11px;
+    color: #cfc6da;
+}
+
+.seal-row.is-broken {
+    border-color: rgba(226, 194, 108, 0.58);
+    background: rgba(26, 42, 34, 0.68);
+    color: #f4eed9;
+}
+
+.seal-row strong {
+    display: block;
+    font-size: 12px;
+}
+
+.seal-row small {
+    color: #9e96ad;
+    font-size: 10px;
+}
+
+.victory-stage2-btn {
+    border: 1px solid #d48cff !important;
+    background: linear-gradient(135deg, #5e2c9e, #24194a) !important;
+    color: #fff5d9 !important;
+    box-shadow: 0 0 22px rgba(196, 120, 255, 0.45);
+}
+
+.victory-stage2-btn:hover {
+    background: linear-gradient(135deg, #7738c4, #332366) !important;
+}
+
+.victory-stage2-btn[hidden] {
+    display: none;
+}
+
+@media (max-width: 680px) {
+    .seal-checklist-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.status-chip.is-vuln {
+    border: 1px solid rgba(255, 118, 92, 0.78);
+    background: rgba(128, 32, 26, 0.9);
+    color: #ffe2dc;
 }

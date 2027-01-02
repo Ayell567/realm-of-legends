@@ -49,6 +49,7 @@ $attackBonus = (int) $character['attack'] - (int) $character['base_attack'];
 $defenceBonus = (int) $character['defence'] - (int) $character['base_defence'];
 
 $discoveries = gameLoadDiscoveries($pdo, $characterId);
+$totalMaps = count(gameLoadAllMaps($pdo));
 $companions = evolutionCompanions();
 $companionKey = (string) ($character['active_companion'] ?: 'wisp');
 $companionName = $companions[$companionKey]['name'] ?? 'Glow Wisp';
@@ -65,8 +66,11 @@ $token = csrfToken();
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Character Dashboard | Realm of Legends</title>
-    <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="../css/auth.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css?v=<?= @filemtime(__DIR__ . '/../css/style.css') ?: 1 ?>">
+    <link rel="stylesheet" href="../css/auth.css?v=<?= @filemtime(__DIR__ . '/../css/auth.css') ?: 1 ?>">
 </head>
 <body>
     <main class="auth-page dashboard-page">
@@ -123,7 +127,7 @@ $token = csrfToken();
                 <span><?= (int) $character['defence'] ?> Defence<?= $defenceBonus > 0 ? ' (+' . $defenceBonus . ')' : '' ?></span>
                 <span><?= (int) $character['gold'] ?> Gold</span>
                 <span>Pet: <?= e($companionName) ?></span>
-                <span>Maps: <?= count($discoveries) ?>/54</span>
+                <span>Maps: <?= count($discoveries) ?>/<?= $totalMaps ?></span>
                 <span>Rift Floor: <?= $highestRift ?></span>
                 <?php if ($talentPoints > 0): ?>
                     <span class="stat-highlight">★ <?= $talentPoints ?> Talent Pt<?= $talentPoints === 1 ? '' : 's' ?> Available</span>

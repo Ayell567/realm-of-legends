@@ -77,6 +77,7 @@ function buildProgressionMeta(PDO $pdo, array $player, array $inventory, ?array 
     ];
     if ($allMonsters !== null && $mapsById !== null) {
         $meta['bestiary'] = gameLoadBestiary($pdo, $cid, $allMonsters, $mapsById);
+        $meta['stage2Status'] = gameStage2SealStatus($allMonsters, $mapsById, $defeatedIds);
     }
     return $meta;
 }
@@ -190,6 +191,18 @@ function handleTravel(PDO $pdo, array $player, array $mapsById, array $input): n
             gameAbort($pdo, 403, 'Defeat the Infernal Regent in Ashen Citadel to unseal the Starfall Causeway!');
         }
     }
+    if ($gate === 'stage2_eclipse') {
+        $allMonsters = gameLoadAllMonsters($pdo);
+        $defeatedIds = gameLoadDefeatedMonsterIds($pdo, (int) $player['character_id']);
+        $sealStatus = gameStage2SealStatus($allMonsters, $mapsById, $defeatedIds);
+        if (!$sealStatus['unlocked']) {
+            gameAbort(
+                $pdo,
+                403,
+                "Eclipse Gate Sealed: defeat all 10 Stage 1 bosses ({$sealStatus['brokenCount']}/{$sealStatus['requiredCount']} seals broken) to enter Stage 2!"
+            );
+        }
+    }
 
     $spawnX = (int) $matchedPortal['spawnX'];
     $spawnY = (int) $matchedPortal['spawnY'];
@@ -273,7 +286,7 @@ function handleRestHealer(PDO $pdo, array $player, array $mapsById): never
     $currentMap = $mapsById[$currentMapId] ?? null;
     $hasHealerNpc = false;
     foreach (worldNpcs() as $npc) {
-        if ((int) $npc['mapId'] === $currentMapId && in_array($npc['role'], ['healer', 'archivist', 'elder'], true)) {
+        if ((int) $npc['mapId'] === $currentMapId && in_array($npc['role'], ['healer', 'archivist', 'elder', 'tactical_scout'], true)) {
             $hasHealerNpc = true;
             break;
         }
@@ -802,7 +815,7 @@ function handleInventoryAction(PDO $pdo, array $player, array $mapsById, string 
 
     // Alchemy Brewing Action
     if ($action === 'brew_alchemy') {
-        $canBrewHere = ($currentMap && $currentMap['difficulty'] === 'Safe') || in_array($currentMapId, [1, 8, 29, 38], true);
+        $canBrewHere = ($currentMap && $currentMap['difficulty'] === 'Safe') || in_array($currentMapId, [1, 8, 17, 29, 38, 55, 75, 80], true);
         if (!$canBrewHere) {
             gameAbort($pdo, 403, 'Brewing requires a Sanctuary or Apothecary (such as Emerald Village or Wren\'s Hermitage).');
         }
@@ -861,7 +874,7 @@ function handleInventoryAction(PDO $pdo, array $player, array $mapsById, string 
 
     // Runestone Enchanting & Rarity Promotion
     if ($action === 'enchant_item') {
-        $canForgeHere = ($currentMap && $currentMap['difficulty'] === 'Safe') || in_array($currentMapId, [1, 29, 43], true);
+        $canForgeHere = ($currentMap && $currentMap['difficulty'] === 'Safe') || in_array($currentMapId, [1, 29, 43, 47, 55, 70, 75], true);
         if (!$canForgeHere) {
             gameAbort($pdo, 403, 'Return to a Forge or Safe Haven to enchant gear.');
         }
@@ -940,13 +953,13 @@ function handleInventoryAction(PDO $pdo, array $player, array $mapsById, string 
     }
 
     if ($action === 'buy_item') {
-        $merchantMaps = [1, 29, 38];
+        $merchantMaps = [1, 29, 38, 55, 60, 65, 75, 80];
         if (!in_array($currentMapId, $merchantMaps, true)) {
-            gameAbort($pdo, 403, 'Visit a Merchant in Emerald Village, Mirage Oasis, or Wren\'s Hermitage to purchase supplies.');
+            gameAbort($pdo, 403, 'Visit a Merchant or Quartermaster in Emerald Village, Mirage Oasis, Wren\'s Hermitage, Eclipse Crossroads, Hall of Fractured Glass, Bioluminescent Drop, Porcelain Conservatory, or Rain-Streaked Threshold.');
         }
 
         $itemStatement = $pdo->prepare(
-            'SELECT id, name, type, price
+            'SELECT id, name, type, price, tier
              FROM items
              WHERE id = :item_id AND price > 0 AND type IN ("potion", "weapon", "shield", "armor", "relic")
              LIMIT 1'
@@ -955,6 +968,11 @@ function handleInventoryAction(PDO $pdo, array $player, array $mapsById, string 
         $item = $itemStatement->fetch();
         if (!$item) {
             gameAbort($pdo, 404, 'That item is not available for purchase.');
+        }
+
+        $isLuxuryItem = ((int) ($item['tier'] ?? 1)) >= 7;
+        if ($isLuxuryItem && !in_array($currentMapId, [55, 60, 65, 75, 80], true)) {
+            gameAbort($pdo, 403, 'Stage 2 Mythic & Transcendent wares are sold exclusively by Stage 2 Outfitters (Eclipse Crossroads, Hall of Fractured Glass, Bioluminescent Drop, Porcelain Conservatory, or Rain-Streaked Threshold)!');
         }
 
         if (gameIsEquipmentType($item['type'])) {
@@ -998,7 +1016,7 @@ function handleInventoryAction(PDO $pdo, array $player, array $mapsById, string 
     }
 
     if ($action === 'upgrade_item') {
-        $canForgeHere = ($currentMap && $currentMap['difficulty'] === 'Safe') || in_array($currentMapId, [1, 29, 43], true);
+        $canForgeHere = ($currentMap && $currentMap['difficulty'] === 'Safe') || in_array($currentMapId, [1, 29, 43, 47, 55, 70, 75], true);
         if (!$canForgeHere) {
             gameAbort($pdo, 403, 'Return to Garrick in Emerald Village, a Safe Haven, or Foundry Floor to forge upgrades.');
         }
@@ -1019,8 +1037,8 @@ function handleInventoryAction(PDO $pdo, array $player, array $mapsById, string 
         }
 
         $currentUpgrade = (int) $owned['upgrade_level'];
-        if ($currentUpgrade >= 10) {
-            gameAbort($pdo, 409, $owned['name'] . ' has already reached maximum +10 mastery!');
+        if ($currentUpgrade >= 15) {
+            gameAbort($pdo, 409, $owned['name'] . ' has already reached maximum +15 Transcendent mastery!');
         }
 
         $smithRank = (int) ($player['talents']['master_smith'] ?? 0);
@@ -1234,6 +1252,52 @@ function handleStartBattle(PDO $pdo, array $player, array $mapsById, array $ques
     $weakness = evolutionBiomeWeakness($biome);
     $potions = gameLoadPotions($pdo, (int) $player['character_id']);
 
+    // Progressive 15-World Adaptive Scaling so EVERY next world feels tougher, hits harder & has sturdier HP
+    $worldTier = $isRift ? max(10, min(15, 9 + (int) ceil($riftFloor / 3))) : worldRegionTier((string) ($currentMap['region'] ?? 'Emerald Heartland'));
+    $scaledHp = (int) $monster['hp'];
+    $scaledAtk = (int) $monster['attack'];
+    $scaledDef = (int) $monster['defence'];
+    $scaledXp = (int) $monster['xpReward'];
+    $scaledGold = (int) $monster['goldReward'];
+    if (!$isRift && $worldTier >= 2) {
+        $pBaseAtk = max(12, (int) ($player['base_attack'] ?? 12));
+        $pBaseDef = max(6, (int) ($player['base_defence'] ?? 6));
+        $pBaseHp = max(100, (int) ($player['base_max_hp'] ?? 100));
+
+        if ($worldTier <= 9) {
+            // Stage 1: W2..W9 (s1 = 1..8) — scales up smoothly when hero outlevels the world
+            $s1 = $worldTier - 1;
+            if (!empty($monster['isBoss'])) {
+                $scaledHp = max($scaledHp, (int) round($pBaseAtk * (5.2 + $s1 * 1.35)));
+                $scaledAtk = max($scaledAtk, (int) round($pBaseDef * (0.85 + $s1 * 0.03) + $pBaseHp * (0.14 + $s1 * 0.022)));
+                $scaledDef = max($scaledDef, (int) round($pBaseAtk * (0.24 + $s1 * 0.04)));
+            } else {
+                $scaledHp = max($scaledHp, (int) round($pBaseAtk * (2.0 + $s1 * 0.48)));
+                $scaledAtk = max($scaledAtk, (int) round($pBaseDef * (0.76 + $s1 * 0.03) + $pBaseHp * (0.085 + $s1 * 0.016)));
+                $scaledDef = max($scaledDef, (int) round($pBaseAtk * (0.18 + $s1 * 0.032)));
+            }
+        } else {
+            // Stage 2: W10..W15 (depth = 0..5) — noticeably tougher HP & strong fair attacks each world!
+            $depth = $worldTier - 10;
+            if ((int) $monster['id'] === 72) {
+                $scaledHp = max($scaledHp, (int) round($pBaseAtk * 36.0));
+                $scaledAtk = max($scaledAtk, (int) round($pBaseDef * 1.05 + $pBaseHp * 0.22));
+                $scaledDef = max($scaledDef, (int) round($pBaseAtk * 0.72));
+                $scaledGold = max($scaledGold, (int) round($scaledGold * 1.65));
+            } elseif (!empty($monster['isBoss'])) {
+                $scaledHp = max($scaledHp, (int) round($pBaseAtk * (15.5 + $depth * 3.6)));
+                $scaledAtk = max($scaledAtk, (int) round($pBaseDef * 1.00 + $pBaseHp * (0.14 + $depth * 0.018)));
+                $scaledDef = max($scaledDef, (int) round($pBaseAtk * (0.55 + $depth * 0.038)));
+                $scaledGold = (int) round($scaledGold * (1.1 + $depth * 0.25));
+            } else {
+                $scaledHp = max($scaledHp, (int) round($pBaseAtk * (6.2 + $depth * 1.35)));
+                $scaledAtk = max($scaledAtk, (int) round($pBaseDef * 0.90 + $pBaseHp * (0.10 + $depth * 0.014)));
+                $scaledDef = max($scaledDef, (int) round($pBaseAtk * (0.45 + $depth * 0.042)));
+                $scaledGold = (int) round($scaledGold * (1.1 + $depth * 0.25));
+            }
+        }
+    }
+
     // Check Bestiary Mastery (+10% dmg if >= 3 kills)
     $killStmt = $pdo->prepare('SELECT COUNT(*) FROM battle_logs WHERE character_id = :cid AND monster_id = :mid AND result = "victory"');
     $killStmt->execute(['cid' => $player['character_id'], 'mid' => $monster['id']]);
@@ -1242,6 +1306,7 @@ function handleStartBattle(PDO $pdo, array $player, array $mapsById, array $ques
     $battle = [
         'character_id' => (int) $player['character_id'],
         'map_id' => $currentMapId,
+        'world_tier' => $worldTier,
         'is_rift' => $isRift,
         'rift_floor' => $riftFloor,
         'rift_modifier' => $riftModifier ? $riftModifier['name'] : null,
@@ -1249,22 +1314,26 @@ function handleStartBattle(PDO $pdo, array $player, array $mapsById, array $ques
         'spawn_slot' => isset($input['spawn_slot']) ? (string) $input['spawn_slot'] : '',
         'monster_id' => (int) $monster['id'],
         'monster_name' => $monster['name'],
-        'monster_hp' => (int) $monster['hp'],
-        'monster_max_hp' => (int) $monster['hp'],
-        'monster_attack' => (int) $monster['attack'],
-        'monster_defence' => (int) $monster['defence'],
-        'monster_xp_reward' => (int) $monster['xpReward'],
-        'monster_gold_reward' => (int) $monster['goldReward'],
+        'monster_hp' => $scaledHp,
+        'monster_max_hp' => $scaledHp,
+        'monster_attack' => $scaledAtk,
+        'monster_defence' => $scaledDef,
+        'monster_xp_reward' => $scaledXp,
+        'monster_gold_reward' => $scaledGold,
         'monster_drop_item_id' => $monster['dropItemId'],
         'monster_drop_chance' => (int) $monster['dropChance'],
         'monster_ai_type' => $monster['aiType'] ?? 'patrol',
         'monster_is_boss' => !empty($monster['isBoss']),
         'monster_weakness' => $weakness,
         'species_mastered' => $speciesMastered,
+        'boss_phase' => 1,
+        'boss_second_wind' => false,
+        'guard_cooldown' => 0,
         'enemy_intent' => ($riftModifier && $riftModifier['name'] === 'Titan Plating') ? 'guarding' : 'normal',
         'monster_statuses' => [], // ['burn' => turns, 'poison' => turns, 'bleed' => turns, 'chill' => turns, 'stun' => turns]
         'player_barrier' => 0,
         'player_fury_turns' => 0,
+        'player_vulnerable_turns' => 0,
         'turn_count' => 0,
         'power_strike_cooldown' => 0,
     ];
@@ -1283,12 +1352,15 @@ function handleStartBattle(PDO $pdo, array $player, array $mapsById, array $ques
         'player' => gamePlayerState($player, $potions['quantity']),
         'playerBarrier' => 0,
         'playerFuryTurns' => 0,
+        'playerVulnerableTurns' => 0,
         'monster' => [
+            'id' => (int) $monster['id'],
             'name' => $battle['monster_name'],
             'hp' => (int) $battle['monster_hp'],
             'maxHp' => (int) $battle['monster_max_hp'],
             'aiType' => $battle['monster_ai_type'],
             'isBoss' => (bool) $battle['monster_is_boss'],
+            'bossPhase' => 1,
             'weakness' => $weakness,
             'mastered' => $speciesMastered,
             'intent' => $battle['enemy_intent'],
@@ -1324,6 +1396,10 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
     $statuses = is_array($battle['monster_statuses'] ?? null) ? $battle['monster_statuses'] : [];
     $playerBarrier = max(0, (int) ($battle['player_barrier'] ?? 0));
     $playerFuryTurns = max(0, (int) ($battle['player_fury_turns'] ?? 0));
+    $playerVulnerableTurns = max(0, (int) ($battle['player_vulnerable_turns'] ?? 0));
+    $worldTier = max(1, (int) ($battle['world_tier'] ?? 1));
+    $guardCooldown = max(0, (int) ($battle['guard_cooldown'] ?? 0));
+    $mirrorReflectedDmg = 0;
 
     $powerStrikeCooldown = max(0, (int) ($battle['power_strike_cooldown'] ?? 0));
     $battle['power_strike_cooldown'] = $powerStrikeCooldown;
@@ -1397,16 +1473,42 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
             $attackElement = (string) $matchedSkill['element'];
             $skillEffect = (string) $matchedSkill['effect'];
             $playerTurnMessage = "{$matchedSkill['name']}!";
-        } elseif ($action === 'power_strike') {
-            $skillMultiplier = ($enemyIntent === 'guarding') ? 1.95 : 1.65;
-            $battle['power_strike_cooldown'] = 2;
-            $playerTurnMessage = ($enemyIntent === 'guarding') ? 'Guard Shattered! Power Strike' : 'Power Strike';
-            if ($enemyIntent === 'guarding') {
+            if ($enemyIntent === 'mirror_stance') {
+                $skillMultiplier *= 1.45;
                 $enemyIntent = 'normal';
+                $statuses['stun'] = 1;
+                $comboLabel = '🪞 MIRROR SHATTERED!';
+            } elseif ($enemyIntent === 'guarding' && $skillEffect === 'stun') {
+                $enemyIntent = 'normal';
+                $playerTurnMessage = 'Guard Shattered! ' . $playerTurnMessage;
             }
+        } elseif ($action === 'power_strike') {
+            if ($enemyIntent === 'mirror_stance') {
+                $skillMultiplier = 2.15;
+                $enemyIntent = 'normal';
+                $statuses['stun'] = 1;
+                $comboLabel = '🪞 MIRROR SHATTERED!';
+                $playerTurnMessage = 'Mirror Shattered! Power Strike';
+            } elseif ($enemyIntent === 'guarding') {
+                $skillMultiplier = 1.95;
+                $enemyIntent = 'normal';
+                $playerTurnMessage = 'Guard Shattered! Power Strike';
+            } else {
+                $skillMultiplier = 1.65;
+                $playerTurnMessage = 'Power Strike';
+            }
+            $battle['power_strike_cooldown'] = 2;
         } else {
-            $skillMultiplier = ($enemyIntent === 'guarding') ? 0.55 : 1.0;
-            $playerTurnMessage = ($enemyIntent === 'guarding') ? 'Blocked blow' : 'Strike';
+            if ($enemyIntent === 'mirror_stance') {
+                $skillMultiplier = 0.55;
+                $playerTurnMessage = '🪞 Struck Mirror Illusion!';
+            } elseif ($enemyIntent === 'guarding') {
+                $skillMultiplier = 0.55;
+                $playerTurnMessage = 'Blocked blow';
+            } else {
+                $skillMultiplier = 1.0;
+                $playerTurnMessage = 'Strike';
+            }
         }
 
         // Elemental Weakness (+35%)
@@ -1483,6 +1585,11 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
         }
 
         $battle['monster_hp'] = max(0, (int) $battle['monster_hp'] - $damage);
+        if ($action === 'attack' && $enemyIntent === 'mirror_stance' && (int) $battle['monster_hp'] > 0) {
+            $mirrorReflectedDmg = max(4, (int) round($damage * 0.25));
+            $player['hp'] = max(1, (int) $player['hp'] - $mirrorReflectedDmg);
+            $playerTurnMessage .= " (Mirror reflected {$mirrorReflectedDmg} dmg back!)";
+        }
         $playerTurnMessage .= ($isCrit ? ' CRITICAL!' : '') . ($hitWeakness ? ' (Weakness!)' : '')
             . ($comboLabel !== '' ? " {$comboLabel}" : '') . " Dealt {$damage} damage!";
     } elseif ($playerDefending) {
@@ -1526,6 +1633,7 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
                 'player' => gamePlayerState($player, 0),
                 'playerBarrier' => $playerBarrier,
                 'playerFuryTurns' => $playerFuryTurns,
+                'playerVulnerableTurns' => $playerVulnerableTurns,
                 'inventory' => gameLoadInventory($pdo, $cid),
                 'damage' => 0,
                 'monsterDamage' => 0,
@@ -1562,6 +1670,9 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
         } elseif ($buffType === 'barrier') {
             $playerBarrier += 75;
             $buffNote = ' (+75 Shield Barrier!)';
+        } elseif ($buffType === 'cleanse' || stripos((string) $inventoryRow['name'], 'Panacea') !== false || stripos((string) $inventoryRow['name'], 'Transcendent') !== false) {
+            $playerVulnerableTurns = 0;
+            $buffNote = ' (Cleansed Sunder!)';
         }
 
         $playerTurnMessage = "Drank {$inventoryRow['name']} (+{$hpGain} HP" . ($mpGain > 0 ? ", +{$mpGain} MP" : '') . "){$buffNote}!";
@@ -1583,6 +1694,12 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
             $damage += $petDmg;
             $statuses['burn'] = max($statuses['burn'] ?? 0, 2);
             $playerTurnMessage .= " 🐉 Ember Hatchling scorched for {$petDmg} & Burned!";
+        } elseif ($activePet === 'hirono') {
+            $petDmg = max(8, (int) round($effectivePlayerAtk * 0.55));
+            $battle['monster_hp'] = max(0, (int) $battle['monster_hp'] - $petDmg);
+            $damage += $petDmg;
+            $currentMp = min((int) $player['max_mp'], $currentMp + 8);
+            $playerTurnMessage .= " 🌸 Little Nowhere hurled origami shards for {$petDmg} (+8 MP)!";
         }
     }
 
@@ -1672,6 +1789,9 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
             }
         }
 
+        $defeatedIdsBefore = gameLoadDefeatedMonsterIds($pdo, $cid);
+        $prevStage2Status = gameStage2SealStatus(gameLoadAllMonsters($pdo), $mapsById, $defeatedIdsBefore);
+
         $pdo->prepare(
             'INSERT INTO battle_logs (character_id, monster_id, result, xp_gained, gold_gained)
              VALUES (:character_id, :monster_id, "victory", :xp_gained, :gold_gained)'
@@ -1705,13 +1825,16 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
         $updatedInventory = gameLoadInventory($pdo, $cid);
         $allMonsters = gameLoadAllMonsters($pdo);
         $meta = buildProgressionMeta($pdo, $updatedPlayer, $updatedInventory, $allMonsters, $mapsById);
+        $stage2JustUnlocked = !$prevStage2Status['unlocked'] && !empty($meta['stage2Status']['unlocked']);
 
         $isTrueEndingBoss = (!$isRift && $battleMonsterId === 40);
+        $isStage2FinalBoss = (!$isRift && $battleMonsterId === 72);
         $victoryStats = null;
-        if ($isTrueEndingBoss) {
+        if ($isTrueEndingBoss || $isStage2FinalBoss) {
             $defeatedCount = $pdo->prepare('SELECT COUNT(*) FROM battle_logs WHERE character_id = :cid AND result = "victory"');
             $defeatedCount->execute(['cid' => $cid]);
             $victoryStats = [
+                'stage' => $isStage2FinalBoss ? 2 : 1,
                 'level' => (int) $updatedPlayer['level'],
                 'gold' => (int) $updatedPlayer['gold'],
                 'monstersDefeated' => (int) $defeatedCount->fetchColumn(),
@@ -1723,6 +1846,12 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
 
         $message = ($isRift ? "Astral Rift Floor {$riftFloor} Cleared! " : "Defeated {$monsterName}! ")
             . "+{$earnedXp} XP, +{$earnedGold} Gold.";
+        if ($stage2JustUnlocked) {
+            $message .= ' ✦ ALL 10 STAGE 1 SEALS BROKEN! Return to Emerald Village to enter the Advanced Eclipse Gate (Stage 2)!';
+        }
+        if ($isStage2FinalBoss) {
+            $message .= ' 👑 Unlocked Companion: Little Nowhere & Title «Sovereign of Nowhere»!';
+        }
         foreach ($completedQuestTitles as $qt) {
             $message .= " Quest complete: {$qt}!";
         }
@@ -1752,6 +1881,8 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
             'powerStrikeCooldown' => 0,
             'leveled_up' => $levelResult['leveledUp'],
             'finalBoss' => $isTrueEndingBoss,
+            'stage2FinalBoss' => $isStage2FinalBoss,
+            'stage2JustUnlocked' => $stage2JustUnlocked,
             'victoryStats' => $victoryStats,
             'darkRuinsUnlocked' => $darkRuinsUnlocked,
             'ashenCitadelUnlocked' => $ashenCitadelUnlocked,
@@ -1765,75 +1896,281 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
         $battle['power_strike_cooldown'] = max(0, (int) $battle['power_strike_cooldown'] - 1);
     }
 
-    // Monster Turn: Check Stun & Chill!
+    // Monster Turn: Check Stun & Chill + Boss Second Wind + Smart Tactical AI + Armor-Piercing Damage!
     $battle['turn_count'] = $nextTurnNum;
-    $monsterDamage = 0;
+    $guardCooldown = max(0, $guardCooldown - 1);
+    $monsterDamage = $mirrorReflectedDmg;
     $monsterActionMessage = '';
+    $bossPhase = max(1, (int) ($battle['boss_phase'] ?? 1));
+    $hpRatio = (int) $battle['monster_hp'] / max(1, (int) $battle['monster_max_hp']);
+    $phaseBannerMsg = '';
+    $aiPrefixMsg = '';
+
+    // Boss Second Wind (triggers ONCE per fight below 40% HP — cleanses chill & mends 8% Max HP)
+    if ($isBoss && !$isRift && empty($battle['boss_second_wind']) && $hpRatio <= 0.40) {
+        $battle['boss_second_wind'] = true;
+        $mendCap = (int) floor((int) $battle['monster_max_hp'] * 0.48) - (int) $battle['monster_hp'];
+        $secondWindHeal = max(1, min((int) round((int) $battle['monster_max_hp'] * 0.08), max(1, $mendCap)));
+        $battle['monster_hp'] = min((int) $battle['monster_max_hp'], (int) $battle['monster_hp'] + $secondWindHeal);
+        unset($statuses['chill']);
+        $hpRatio = (int) $battle['monster_hp'] / max(1, (int) $battle['monster_max_hp']);
+        $aiPrefixMsg .= " 🔥 SECOND WIND! {$monsterName} surged back (+{$secondWindHeal} HP)!";
+    }
+
+    if (!$isRift && $battleMonsterId === 72) {
+        if ($hpRatio <= 0.33 && $bossPhase < 3) {
+            $bossPhase = 3;
+            $phaseBannerMsg = ' 👑 PHASE 3 — SOVEREIGN OF NOWHERE! The paper crown ignites in moonlit gold!';
+        } elseif ($hpRatio <= 0.66 && $bossPhase < 2) {
+            $bossPhase = 2;
+            $phaseBannerMsg = ' ✨ PHASE 2 — FRACTURED PORCELAIN! Golden kintsugi cracks awaken!';
+        }
+        $battle['boss_phase'] = $bossPhase;
+    }
 
     if (!empty($statuses['stun'])) {
         unset($statuses['stun']);
-        $monsterActionMessage = "⚡ {$monsterName} is Stunned and misses its turn!";
+        $monsterActionMessage = "⚡ {$monsterName} is Stunned and misses its turn!{$aiPrefixMsg}{$phaseBannerMsg}";
         $nextIntent = 'normal';
     } else {
-        $hpRatio = (int) $battle['monster_hp'] / max(1, (int) $battle['monster_max_hp']);
+        // Fortified Mend: if player didn't shatter a Guardian/Boss's guard, it regenerates 6% HP!
+        if ($enemyIntent === 'guarding' && ($isBoss || $aiType === 'guardian')) {
+            $guardHeal = max(5, (int) round((int) $battle['monster_max_hp'] * 0.06));
+            $battle['monster_hp'] = min((int) $battle['monster_max_hp'], (int) $battle['monster_hp'] + $guardHeal);
+            $aiPrefixMsg .= " 🛡 Fortified Mend restored {$guardHeal} HP!";
+        }
+
         $enraged = ($isBoss || $aiType === 'stalker') && $hpRatio <= 0.35;
 
         $rawAttack = (int) $battle['monster_attack'];
-        if ($enraged) $rawAttack = (int) round($rawAttack * 1.22);
+        if (!$isRift && $battleMonsterId === 72) {
+            if ($bossPhase === 2) $rawAttack = (int) round($rawAttack * 1.18);
+            elseif ($bossPhase === 3) $rawAttack = (int) round($rawAttack * 1.32);
+        } elseif ($enraged) {
+            $rawAttack = (int) round($rawAttack * 1.24);
+        }
+
         if (!empty($statuses['chill'])) {
             $rawAttack = (int) round($rawAttack * 0.78);
             $statuses['chill']--;
             if ($statuses['chill'] <= 0) unset($statuses['chill']);
         }
 
-        $baseMonsterDamage = max(1, $rawAttack - (int) $player['defence']);
+        // Hybrid Armor-Piercing Damage Floor so Defence helps yet enemies never hit for trivial 1 damage
+        $effectiveDef = max(0, (int) round((int) $player['defence'] * ($playerVulnerableTurns > 0 ? 0.78 : 1.0)));
+        if ($battleMonsterId === 64 && $enemyIntent === 'charging') {
+            $effectiveDef = (int) round($effectiveDef * 0.60); // Valkyrion's Skyforge Lance pierces 40% DEF!
+        }
+        $direct = max(0, $rawAttack - $effectiveDef);
+        $piercePct = 0.14 + ($worldTier * 0.015);
+        $mitigation = $rawAttack / max(1.0, $rawAttack + ($effectiveDef * 0.85));
+        $pierceFloor = (int) round($rawAttack * $piercePct * (0.55 + 0.45 * $mitigation));
+        $baseMonsterDamage = max(2, $direct + (int) round($pierceFloor * 0.40), $pierceFloor);
 
+        if ($playerVulnerableTurns > 0) {
+            $playerVulnerableTurns--;
+        }
+
+        $turnHitDmg = 0;
+        $bonusNote = '';
         if ($enemyIntent === 'charging') {
+            $chargeMult = (!$isRift && $battleMonsterId === 72 && $bossPhase === 3) ? 2.35 : ($battleMonsterId === 64 ? 2.10 : 1.95);
             if ($playerDefending) {
-                $monsterDamage = max(1, (int) round($baseMonsterDamage * 0.32));
-                $monsterActionMessage = "{$monsterName}'s heavy slam crashed into your guard for {$monsterDamage}!";
+                $turnHitDmg = max(1, (int) round($baseMonsterDamage * 0.30));
+                $monsterActionMessage = (!$isRift && $battleMonsterId === 72 && $bossPhase === 3)
+                    ? "You weathered Hirono's Paper Storm of Nowhere for {$turnHitDmg}!"
+                    : "{$monsterName}'s heavy slam crashed into your guard for {$turnHitDmg}!";
             } else {
-                $monsterDamage = max(2, (int) round($baseMonsterDamage * 1.85));
-                $monsterActionMessage = "{$monsterName} unleashed a charged strike for {$monsterDamage}!";
+                $turnHitDmg = max(3, (int) round($baseMonsterDamage * $chargeMult));
+                $monsterActionMessage = (!$isRift && $battleMonsterId === 72 && $bossPhase === 3)
+                    ? "Paper Storm of Nowhere tore through you for {$turnHitDmg}!"
+                    : ($battleMonsterId === 64
+                        ? "Valkyrion's Skyforge Lance pierced your armor for {$turnHitDmg}!"
+                        : "{$monsterName} unleashed a charged strike for {$turnHitDmg}!");
             }
-            $nextIntent = 'normal';
+        } elseif ($enemyIntent === 'ambush') {
+            $turnHitDmg = $playerDefending
+                ? max(1, (int) round($baseMonsterDamage * 0.42))
+                : max(3, (int) round($baseMonsterDamage * 1.55));
+            if (!$playerDefending) {
+                $playerVulnerableTurns = 2;
+                $bonusNote = ' (💔 Armor Sundered: -22% DEF for 2 turns!)';
+            } else {
+                $bonusNote = ' (Defended — blocked Armor Sunder!)';
+            }
+            $monsterActionMessage = "{$monsterName} struck with a lethal Ambush for {$turnHitDmg}!{$bonusNote}";
+        } elseif ($enemyIntent === 'siphon') {
+            if ($playerBarrier > 0) {
+                $shatterAmt = min($playerBarrier, max(35, (int) round($baseMonsterDamage * 1.75)));
+                $playerBarrier -= $shatterAmt;
+                $bonusNote .= " (Shattered {$shatterAmt} Barrier!)";
+            }
+            $mpDrain = min($currentMp, 10 + $worldTier);
+            $currentMp -= $mpDrain;
+            if ($mpDrain > 0) $bonusNote .= " (-{$mpDrain} MP!)";
+            $turnHitDmg = $playerDefending
+                ? max(1, (int) round($baseMonsterDamage * 0.45))
+                : max(2, (int) round($baseMonsterDamage * 1.15));
+            $monsterActionMessage = "{$monsterName} cast Arcane Siphon for {$turnHitDmg}!{$bonusNote}";
+        } elseif ($enemyIntent === 'mirror_stance') {
+            $turnHitDmg = $playerDefending
+                ? max(1, (int) round($baseMonsterDamage * 0.42))
+                : max(3, (int) round($baseMonsterDamage * 1.30));
+            $monsterActionMessage = "{$monsterName} danced forward with Twin Harlequin Slash for {$turnHitDmg}!";
         } else {
-            $monsterDamage = $playerDefending
+            $turnHitDmg = $playerDefending
                 ? max(1, (int) round($baseMonsterDamage * 0.38))
                 : $baseMonsterDamage;
-            $monsterActionMessage = "{$monsterName} attacked for {$monsterDamage}!" . ($enraged ? ' (Enraged!)' : '');
+            $monsterActionMessage = "{$monsterName} attacked for {$turnHitDmg}!" . ($enraged ? ' (Enraged!)' : '');
+        }
 
-            if (($isBoss || $aiType === 'stalker') && $nextTurnNum % 3 === 2) {
+        // Porcelain Empress (#70) drains 50% of damage dealt to mend herself!
+        if (!$isRift && $battleMonsterId === 70 && $turnHitDmg > 0) {
+            $drainHeal = max(4, (int) round($turnHitDmg * 0.50));
+            $battle['monster_hp'] = min((int) $battle['monster_max_hp'], (int) $battle['monster_hp'] + $drainHeal);
+            $monsterActionMessage .= " (Drained +{$drainHeal} HP!)";
+        }
+
+        // Smart Tactical Next-Turn Intent Brain
+        $playerHpRatio = (int) $player['hp'] / max(1, (int) $player['max_hp']);
+        $playerMpRatio = $currentMp / max(1, (int) $player['max_mp']);
+        $hitHard = $damage >= ((int) $battle['monster_max_hp'] * 0.14);
+
+        if (!$isRift && $battleMonsterId === 72) {
+            // Hirono 3-phase smart brain
+            if ($bossPhase === 1) {
+                if (($hitHard || $nextTurnNum % 3 === 0) && $guardCooldown === 0) {
+                    $nextIntent = 'guarding';
+                    $guardCooldown = 3;
+                    $monsterActionMessage .= ' 🛡 Raised Paper Fortress barrier! (Power Strike to shatter!)';
+                } else {
+                    $nextIntent = 'normal';
+                }
+            } elseif ($bossPhase === 2) {
+                $drainedMp = min(12, $currentMp);
+                $currentMp -= $drainedMp;
+                if ($drainedMp > 0) $monsterActionMessage .= " (Melancholy Echo drained {$drainedMp} MP!)";
+                if ($nextTurnNum % 2 === 1) {
+                    $nextIntent = ($playerVulnerableTurns === 0) ? 'ambush' : 'charging';
+                    $monsterActionMessage .= $nextIntent === 'ambush'
+                        ? ' 🗡 Preparing Fragile Memory Ambush!'
+                        : ' ⚡ Gathering fractured memories!';
+                } else {
+                    $nextIntent = 'normal';
+                }
+            } else {
+                $nextIntent = ($nextTurnNum % 2 === 0) ? 'charging' : 'siphon';
+                $monsterActionMessage .= $nextIntent === 'charging'
+                    ? ' ⚡ CHARGING: Paper Storm of Nowhere! (Defend or Stun!)'
+                    : ' 🔮 Weaving Memory Siphon!';
+            }
+        } elseif (!$isRift && $battleMonsterId === 52) {
+            // Vexis, The Mirror Jester
+            if (($nextTurnNum % 3 === 0 || $playerFuryTurns > 0) && $enemyIntent !== 'mirror_stance') {
+                $nextIntent = 'mirror_stance';
+                $monsterActionMessage .= ' 🪞 Conjured Mirror Illusion! (Use Skill or Power Strike!)';
+            } else {
+                $nextIntent = ($nextTurnNum % 2 === 0) ? 'ambush' : 'normal';
+                if ($nextIntent === 'ambush') $monsterActionMessage .= ' 🗡 Plotting Harlequin Ambush!';
+            }
+        } elseif (!$isRift && $battleMonsterId === 58) {
+            // Charybdis, The Lantern Kraken
+            if ($playerVulnerableTurns === 0 && $nextTurnNum % 2 === 1) {
+                $nextIntent = 'ambush';
+                $monsterActionMessage .= ' 🗡 Priming Corrosive Ink Ambush!';
+            } elseif ($hpRatio <= 0.60) {
                 $nextIntent = 'charging';
-                $monsterActionMessage .= " ⚡ Winding up heavy strike!";
-            } elseif (($aiType === 'guardian' || $isBoss) && $nextTurnNum % 4 === 1) {
-                $nextIntent = 'guarding';
-                $monsterActionMessage .= " 🛡 Raised fortified guard!";
+                $monsterActionMessage .= ' ⚡ Winding up Tidal Crush!';
             } else {
                 $nextIntent = 'normal';
             }
+        } elseif (!$isRift && $battleMonsterId === 64) {
+            // Valkyrion, The Storm Seraph
+            if ($playerBarrier > 0 || ($playerMpRatio > 0.65 && $nextTurnNum % 3 === 1)) {
+                $nextIntent = 'siphon';
+                $monsterActionMessage .= ' 🔮 Charging Storm Siphon!';
+            } elseif ($nextTurnNum % 3 === 2) {
+                $nextIntent = 'charging';
+                $monsterActionMessage .= ' ⚡ Aiming Skyforge Lance (40% Armor Pierce)!';
+            } else {
+                $nextIntent = 'normal';
+            }
+        } elseif (!$isRift && $battleMonsterId === 70) {
+            // Mademoiselle Vitra, The Porcelain Empress
+            if ($nextTurnNum % 3 === 2) {
+                $nextIntent = 'charging';
+                $monsterActionMessage .= ' ⚡ Winding up Shattering Aria!';
+            } elseif ($playerBarrier > 0 || $nextTurnNum % 2 === 0) {
+                $nextIntent = 'siphon';
+                $monsterActionMessage .= ' 🔮 Spinning Marionette Siphon!';
+            } else {
+                $nextIntent = 'normal';
+            }
+        } elseif ($isBoss) {
+            // Stage 1 Bosses & Eclipse Sentinel smart reactive brain
+            if (($playerFuryTurns > 0 || $hitHard) && $guardCooldown === 0 && $hpRatio < 0.85) {
+                $nextIntent = 'guarding';
+                $guardCooldown = 3;
+                $monsterActionMessage .= ' 🛡 Raised Fortified Guard! (Power Strike to shatter!)';
+            } elseif ($playerBarrier > 0 && in_array($battleMonsterId, [26, 40, 46], true)) {
+                $nextIntent = 'siphon';
+                $monsterActionMessage .= ' 🔮 Preparing Barrier Siphon!';
+            } elseif ($playerHpRatio < 0.45 && $playerVulnerableTurns === 0 && in_array($battleMonsterId, [2, 3, 30], true)) {
+                $nextIntent = 'ambush';
+                $monsterActionMessage .= ' 🗡 Closing in for an Ambush!';
+            } elseif ($nextTurnNum % 3 === 2) {
+                $nextIntent = 'charging';
+                $monsterActionMessage .= ' ⚡ Winding up heavy strike!';
+            } else {
+                $nextIntent = 'normal';
+            }
+        } elseif ($worldTier >= 2) {
+            // Smarter Non-Boss Archetypes from World 2 onward!
+            if ($aiType === 'stalker' && ($playerHpRatio < 0.50 || $nextTurnNum % 3 === 0)) {
+                $nextIntent = 'ambush';
+                $monsterActionMessage .= ' 🗡 Stalking for an Ambush!';
+            } elseif ($aiType === 'ranged' && ($playerBarrier > 0 || ($playerMpRatio > 0.55 && $nextTurnNum % 2 === 0))) {
+                $nextIntent = 'siphon';
+                $monsterActionMessage .= ' 🔮 Channeling Arcane Siphon!';
+            } elseif ($aiType === 'guardian' && ($hitHard || $hpRatio < 0.65) && $guardCooldown === 0) {
+                $nextIntent = 'guarding';
+                $guardCooldown = 3;
+                $monsterActionMessage .= ' 🛡 Raised Fortified Guard!';
+            } elseif ($worldTier >= 4 && $nextTurnNum % 3 === 2) {
+                $nextIntent = 'charging';
+                $monsterActionMessage .= ' ⚡ Winding up heavy strike!';
+            } else {
+                $nextIntent = 'normal';
+            }
+        } else {
+            $nextIntent = 'normal';
         }
 
         // Shield Barrier Absorption
-        if ($playerBarrier > 0 && $monsterDamage > 0) {
-            $absorbed = min($playerBarrier, $monsterDamage);
+        if ($playerBarrier > 0 && $turnHitDmg > 0) {
+            $absorbed = min($playerBarrier, $turnHitDmg);
             $playerBarrier -= $absorbed;
-            $monsterDamage -= $absorbed;
+            $turnHitDmg -= $absorbed;
             $monsterActionMessage .= " (🛡 Barrier absorbed {$absorbed}!)";
         }
 
         // Thorns Affix Reflection
-        if ((int) $player['thorns_pct'] > 0 && $monsterDamage > 0) {
-            $thornDmg = max(1, (int) round($monsterDamage * ((int) $player['thorns_pct'] / 100)));
+        if ((int) $player['thorns_pct'] > 0 && $turnHitDmg > 0) {
+            $thornDmg = max(1, (int) round($turnHitDmg * ((int) $player['thorns_pct'] / 100)));
             $battle['monster_hp'] = max(1, (int) $battle['monster_hp'] - $thornDmg);
             $monsterActionMessage .= " ({$thornDmg} Thorns!)";
         }
+
+        $monsterDamage += $turnHitDmg;
+        $monsterActionMessage = trim($aiPrefixMsg . ' ' . $monsterActionMessage . $phaseBannerMsg);
     }
 
+    $battle['guard_cooldown'] = $guardCooldown;
     $battle['enemy_intent'] = $nextIntent;
     $battle['monster_statuses'] = $statuses;
     $battle['player_barrier'] = $playerBarrier;
     $battle['player_fury_turns'] = $playerFuryTurns;
+    $battle['player_vulnerable_turns'] = $playerVulnerableTurns;
     $newPlayerHp = max(0, (int) $player['hp'] - $monsterDamage);
 
     if ($newPlayerHp === 0) {
@@ -1897,15 +2234,19 @@ function handleBattleTurn(PDO $pdo, array $player, array $mapsById, array $quest
         'player' => gamePlayerState($playerAfterTurn, $potionsAfterTurn['quantity']),
         'playerBarrier' => $playerBarrier,
         'playerFuryTurns' => $playerFuryTurns,
+        'playerVulnerableTurns' => $playerVulnerableTurns,
         'inventory' => $inventoryAfterTurn,
         'damage' => $damage,
         'monsterDamage' => $monsterDamage,
         'healing' => $healingAmount,
         'powerStrikeCooldown' => (int) $battle['power_strike_cooldown'],
         'monster' => [
+            'id' => $battleMonsterId,
             'name' => $monsterName,
             'hp' => (int) $battle['monster_hp'],
             'maxHp' => (int) $battle['monster_max_hp'],
+            'isBoss' => $isBoss,
+            'bossPhase' => $bossPhase,
             'intent' => $nextIntent,
             'statuses' => (object) $statuses,
         ],
