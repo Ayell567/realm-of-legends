@@ -52,9 +52,14 @@
 
     const soundToggle = document.getElementById("sound-toggle");
     const bgmToggle = document.getElementById("bgm-toggle");
-    const canvasAudioBadge = document.getElementById("canvas-audio-badge");
+    const viewModeToggle = document.getElementById("view-mode-toggle");
+    const worldViewToggle = document.getElementById("world-view-toggle");
+    const canvasAudioToast = document.getElementById("canvas-audio-toast");
     const canvasAudioIcon = document.getElementById("canvas-audio-icon");
     const canvasAudioLabel = document.getElementById("canvas-audio-label");
+    const VIEW_MODE_KEY = "realm_of_legends_maximized";
+    let audioToastTimer = null;
+    let isMaximized = false;
     const talentDot = document.getElementById("talent-dot");
     const levelUpToast = document.getElementById("level-up-toast");
     const saveIndicator = document.getElementById("save-indicator");
@@ -2301,25 +2306,44 @@
             bgmToggle.textContent = available && audio.isBgmMuted() ? "BGM OFF" : "BGM";
             bgmToggle.setAttribute("aria-pressed", String(Boolean(available && audio.isBgmMuted())));
         }
-        if (canvasAudioBadge) {
-            const mutedAll = Boolean(available && audio.isMuted());
-            const mutedBgmOnly = Boolean(available && !mutedAll && typeof audio.isBgmMuted === "function" && audio.isBgmMuted());
-            canvasAudioBadge.disabled = !available;
-            canvasAudioBadge.classList.toggle("is-muted", mutedAll);
-            canvasAudioBadge.setAttribute("aria-pressed", String(mutedAll));
-            if (canvasAudioIcon) {
-                canvasAudioIcon.textContent = !available || mutedAll ? "🔇" : (mutedBgmOnly ? "🔈" : "🔊");
+    }
+
+    function showAudioToast(icon, label, isMuted) {
+        if (!canvasAudioToast) return;
+        if (canvasAudioIcon) canvasAudioIcon.textContent = icon;
+        if (canvasAudioLabel) canvasAudioLabel.textContent = label;
+        canvasAudioToast.classList.toggle("is-muted", Boolean(isMuted));
+        canvasAudioToast.classList.add("is-visible");
+        canvasAudioToast.setAttribute("aria-hidden", "false");
+        if (audioToastTimer) window.clearTimeout(audioToastTimer);
+        audioToastTimer = window.setTimeout(() => {
+            canvasAudioToast.classList.remove("is-visible");
+            canvasAudioToast.setAttribute("aria-hidden", "true");
+            audioToastTimer = null;
+        }, 1400);
+    }
+
+    function applyViewMode(maximized, announce, useFullscreen = false) {
+        isMaximized = Boolean(maximized);
+        document.body.classList.toggle("is-maximized", isMaximized);
+        try { window.localStorage.setItem(VIEW_MODE_KEY, isMaximized ? "1" : "0"); } catch {}
+        if (useFullscreen) {
+            if (isMaximized && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else if (!isMaximized && document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
             }
-            if (canvasAudioLabel) {
-                canvasAudioLabel.textContent = !available ? "NO AUDIO" : (mutedAll ? "MUTED" : (mutedBgmOnly ? "SFX ONLY" : "SOUND"));
-            }
-            canvasAudioBadge.title = !available
-                ? "Audio unavailable in this browser"
-                : (mutedAll
-                    ? "Sound muted — click or press M to unmute"
-                    : (mutedBgmOnly
-                        ? "BGM muted, SFX on — click or press M to mute all"
-                        : "Sound on — click or press M to mute"));
+        }
+        if (viewModeToggle) {
+            viewModeToggle.innerHTML = isMaximized ? "🗗 Min <kbd>V</kbd>" : "⛶ Max <kbd>V</kbd>";
+            viewModeToggle.setAttribute("aria-pressed", String(isMaximized));
+        }
+        if (worldViewToggle) {
+            worldViewToggle.textContent = isMaximized ? "🗗 Minimize" : "⛶ Maximize";
+            worldViewToggle.setAttribute("aria-pressed", String(isMaximized));
+        }
+        if (announce) {
+            showAudioToast(isMaximized ? "⛶" : "🗗", isMaximized ? "Fullscreen Maximized" : "Minimized View", false);
         }
     }
 
@@ -2371,8 +2395,15 @@
                 audio.unlock();
                 audio.setMuted(!audio.isMuted());
                 updateAudioToggles();
-                setStatus(audio.isMuted() ? "Sound muted (Press M to unmute)." : "Sound enabled.");
+                const muted = audio.isMuted();
+                showAudioToast(muted ? "🔇" : "🔊", muted ? "Sound Muted" : "Sound Unmuted", muted);
+                setStatus(muted ? "Sound muted (Press M to unmute)." : "Sound unmuted.");
             }
+            return;
+        }
+        if (key === "v") {
+            event.preventDefault();
+            applyViewMode(!isMaximized, true, true);
             return;
         }
         if (key === "tab") { event.preventDefault(); worldmapOpen ? closeAllModals() : openWorldMap(); return; }
@@ -2480,9 +2511,34 @@
         });
     });
 
-    if (soundToggle && audio) soundToggle.addEventListener("click", () => { audio.unlock(); audio.setMuted(!audio.isMuted()); updateAudioToggles(); setStatus(audio.isMuted() ? "Sound muted (Press M to unmute)." : "Sound enabled."); });
-    if (canvasAudioBadge && audio) canvasAudioBadge.addEventListener("click", () => { audio.unlock(); audio.setMuted(!audio.isMuted()); updateAudioToggles(); setStatus(audio.isMuted() ? "Sound muted (Press M to unmute)." : "Sound enabled."); });
-    if (bgmToggle && audio && typeof audio.setBgmMuted === "function") bgmToggle.addEventListener("click", () => { audio.unlock(); audio.setBgmMuted(!audio.isBgmMuted()); updateAudioToggles(); });
+    if (viewModeToggle) viewModeToggle.addEventListener("click", () => applyViewMode(!isMaximized, true, true));
+    if (worldViewToggle) worldViewToggle.addEventListener("click", () => applyViewMode(!isMaximized, true, true));
+    document.addEventListener("fullscreenchange", () => {
+        if (!document.fullscreenElement && isMaximized) {
+            applyViewMode(false, false, false);
+        }
+    });
+    try {
+        if (window.localStorage.getItem(VIEW_MODE_KEY) === "1") {
+            applyViewMode(true, false, false);
+        }
+    } catch {}
+
+    if (soundToggle && audio) soundToggle.addEventListener("click", () => {
+        audio.unlock();
+        audio.setMuted(!audio.isMuted());
+        updateAudioToggles();
+        const muted = audio.isMuted();
+        showAudioToast(muted ? "🔇" : "🔊", muted ? "Sound Muted" : "Sound Unmuted", muted);
+        setStatus(muted ? "Sound muted (Press M to unmute)." : "Sound unmuted.");
+    });
+    if (bgmToggle && audio && typeof audio.setBgmMuted === "function") bgmToggle.addEventListener("click", () => {
+        audio.unlock();
+        audio.setBgmMuted(!audio.isBgmMuted());
+        updateAudioToggles();
+        const muted = audio.isBgmMuted();
+        showAudioToast(muted ? "🔇" : "🎵", muted ? "BGM Muted" : "BGM Unmuted", muted);
+    });
     if (audio) {
         window.addEventListener("realm-audio-unavailable", updateAudioToggles);
         window.addEventListener("pointerdown", () => audio.unlock(), { once: true });

@@ -166,8 +166,8 @@ $gameData = [
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($currentMap['name']) ?> | Realm of Legends</title>
-    <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="../css/game.css">
+    <link rel="stylesheet" href="../css/style.css?v=<?= @filemtime(__DIR__ . '/../css/style.css') ?: 1 ?>">
+    <link rel="stylesheet" href="../css/game.css?v=<?= @filemtime(__DIR__ . '/../css/game.css') ?: 1 ?>">
 </head>
 <body class="game-body">
     <main class="game-layout">
@@ -210,6 +210,7 @@ $gameData = [
                 <button class="hud-inventory-button" id="inventory-toggle" type="button">Pack <kbd>I</kbd></button>
                 <button class="hud-sound-button" id="bgm-toggle" type="button" aria-pressed="false">BGM</button>
                 <button class="hud-sound-button" id="sound-toggle" type="button" aria-pressed="false">SFX</button>
+                <button class="hud-sound-button" id="view-mode-toggle" type="button" aria-pressed="false" title="Maximize or minimize game view (V)">⛶ Max <kbd>V</kbd></button>
                 <a class="hud-back" href="../character/dashboard.php">Dashboard</a>
             </div>
         </header>
@@ -220,7 +221,10 @@ $gameData = [
                     <span class="hud-kicker" id="world-region"><?= e($currentMap['region']) ?> · <?= count($discoveredMapIds) ?>/<?= count($mapsById) ?> Realms Discovered</span>
                     <h1 id="world-title"><?= e($currentMap['name']) ?></h1>
                 </div>
-                <span class="world-coordinate" id="world-coordinate" aria-live="polite"></span>
+                <div class="world-heading-tools">
+                    <span class="world-coordinate" id="world-coordinate" aria-live="polite"></span>
+                    <button class="world-view-button" id="world-view-toggle" type="button" aria-pressed="false" title="Maximize or minimize game view (V)">⛶ Maximize</button>
+                </div>
             </div>
 
             <div class="quest-tracker" id="quest-tracker" aria-live="polite">
@@ -236,12 +240,10 @@ $gameData = [
                 <div class="map-transition" id="map-transition" aria-hidden="true"></div>
                 <div class="trap-flash" id="trap-flash" aria-hidden="true"></div>
 
-                <button class="canvas-audio-badge" id="canvas-audio-badge" type="button"
-                        aria-pressed="false" title="Toggle sound (M)">
+                <div class="canvas-audio-toast" id="canvas-audio-toast" role="status" aria-live="polite" aria-hidden="true">
                     <span class="canvas-audio-icon" id="canvas-audio-icon" aria-hidden="true">🔊</span>
-                    <span class="canvas-audio-label" id="canvas-audio-label">SOUND</span>
-                    <kbd>M</kbd>
-                </button>
+                    <span class="canvas-audio-label" id="canvas-audio-label">Sound Unmuted</span>
+                </div>
 
                 <!-- Boss Entrance Cutscene Banner -->
                 <div class="boss-banner" id="boss-banner" role="alert" aria-live="assertive" hidden>
@@ -586,6 +588,7 @@ $gameData = [
                 <li><kbd>Q</kbd><span>Quests</span></li>
                 <li><kbd>I</kbd><span>Pack</span></li>
                 <li><kbd>M</kbd><span>Mute</span></li>
+                <li><kbd>V</kbd><span>Max / Min</span></li>
                 <li><kbd>Esc</kbd><span>Close / Flee</span></li>
             </ul>
         </section>
@@ -595,9 +598,9 @@ $gameData = [
         $gameData,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
     ) ?></script>
-    <script src="audio.js" defer></script>
-    <script src="world-data.js" defer></script>
-    <script src="renderer.js" defer></script>
-    <script src="game.js" defer></script>
+    <script src="audio.js?v=<?= @filemtime(__DIR__ . '/audio.js') ?: 1 ?>" defer></script>
+    <script src="world-data.js?v=<?= @filemtime(__DIR__ . '/world-data.js') ?: 1 ?>" defer></script>
+    <script src="renderer.js?v=<?= @filemtime(__DIR__ . '/renderer.js') ?: 1 ?>" defer></script>
+    <script src="game.js?v=<?= @filemtime(__DIR__ . '/game.js') ?: 1 ?>" defer></script>
 </body>
 </html>
